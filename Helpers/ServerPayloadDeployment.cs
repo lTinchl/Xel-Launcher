@@ -108,6 +108,32 @@ namespace XelLauncher.Helpers
             int maxRetries = 5)
         {
             ArgumentNullException.ThrowIfNull(profile);
+            LogHelper.Log($"Deploy payload: channel={profile.IconName}, source={sourceDirectory}, target={targetDirectory}");
+            // The launcher/cache may live inside the game directory. Snapshot the
+            // owned files outside that tree before the transactional deployment.
+            var sourcePath = NormalizeDirectory(sourceDirectory);
+            var targetPath = NormalizeDirectory(targetDirectory);
+            if (!string.Equals(sourcePath, targetPath, StringComparison.OrdinalIgnoreCase) &&
+                sourcePath.StartsWith(AppendDirectorySeparator(targetPath), StringComparison.OrdinalIgnoreCase) &&
+                !IsVolumeRoot(targetPath))
+            {
+                var snapshot = Path.Combine(Path.GetTempPath(), "xel-payload-" + Guid.NewGuid().ToString("N"));
+                NormalizeAndValidateDirectories(sourcePath, snapshot, maxRetries);
+                NormalizeAndValidateDirectories(sourcePath, targetPath, maxRetries, allowNestedSource: true);
+                try
+                {
+                    ValidateRequiredFiles(profile, sourcePath);
+                    await DeployDirectoryCoreAsync(sourcePath, snapshot, false, maxRetries,
+                        relativePath => IsOwnedByProfile(profile, relativePath)).ConfigureAwait(false);
+                    return await DeployProfileAsync(profile, snapshot, targetPath, false, maxRetries).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    LogHelper.LogError(ex, $"Nested payload deployment: source={sourcePath}, target={targetPath}");
+                    throw;
+                }
+                finally { TryDeletePath(snapshot); }
+            }
             var paths = NormalizeAndValidateDirectories(
                 sourceDirectory, targetDirectory, maxRetries);
 
@@ -182,6 +208,11 @@ namespace XelLauncher.Helpers
 
                 return allHardLinked;
             }
+            catch (Exception ex)
+            {
+                LogHelper.LogError(ex, $"Payload deployment: channel={profile.IconName}, source={paths.Source}, target={paths.Target}");
+                throw;
+            }
             finally
             {
                 TryDeletePath(stagingDirectory);
@@ -243,7 +274,8 @@ namespace XelLauncher.Helpers
         private static (string Source, string Target) NormalizeAndValidateDirectories(
             string sourceDirectory,
             string targetDirectory,
-            int maxRetries)
+            int maxRetries,
+            bool allowNestedSource = false)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(sourceDirectory);
             ArgumentException.ThrowIfNullOrWhiteSpace(targetDirectory);
@@ -258,9 +290,12 @@ namespace XelLauncher.Helpers
             if (IsVolumeRoot(target))
                 throw new InvalidOperationException(
                     "A volume root cannot be used as a server payload target.");
-            if (PathsOverlap(source, target))
+            if (!allowNestedSource && PathsOverlap(source, target))
+            {
+                LogHelper.Log($"[ERROR] Payload paths overlap: source={source}, target={target}");
                 throw new InvalidOperationException(
                     "The payload source and deployment target must not overlap.");
+            }
 
             return (source, target);
         }
