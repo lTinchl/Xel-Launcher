@@ -59,6 +59,8 @@ namespace XelLauncher.Forms
             {
                 BackColor = Color.FromArgb(22, 119, 255),
                 Size = new Size(42, 3),
+                MinimumSize = new Size(28, 3),
+                Margin = new Padding(10, 6, 10, 0),
             };
 
             var btnClose = new AntdUI.Button
@@ -146,12 +148,14 @@ namespace XelLauncher.Forms
             _btnSkport.Font = new Font("Microsoft YaHei UI", 10F, _activeTab == 1 ? FontStyle.Bold : FontStyle.Regular);
 
             var textWidth = TextRenderer.MeasureText(activeButton.Text ?? string.Empty, activeButton.Font, Size.Empty, TextFormatFlags.NoPadding).Width;
-            var underlineWidth = Math.Max(28, Math.Min(activeButton.Width - 20, (int)(textWidth * 0.72F)));
+            // Modal scales these layout properties once; retain them when switching tabs.
+            var underlineWidth = Math.Max(_tabUnderline.MinimumSize.Width,
+                Math.Min(activeButton.Width - _tabUnderline.Margin.Horizontal, (int)(textWidth * 0.72F)));
             _tabUnderline.Bounds = new Rectangle(
                 activeButton.Left + (activeButton.Width - underlineWidth) / 2,
-                activeButton.Bottom + 6,
+                activeButton.Bottom + _tabUnderline.Margin.Top,
                 underlineWidth,
-                3);
+                _tabUnderline.Height);
             _tabUnderline.BringToFront();
         }
     }
