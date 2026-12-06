@@ -105,6 +105,11 @@ namespace XelLauncher.Helpers
                 string doneMsg = Localizer.GetRequiredString("App.Switch.DoneCopy");
                 onProgress(doneMsg);
             }
+            catch (UnauthorizedAccessException ex)
+            {
+                throw new InvalidOperationException(
+                    Localizer.GetRequiredString("App.Switch.AccessDenied"), ex);
+            }
             catch (Exception ex) when (IsFileInUseException(ex))
             {
                 throw new InvalidOperationException(

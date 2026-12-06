@@ -1251,6 +1251,9 @@
   <data name="App.Switch.Copying" xml:space="preserve">
     <value>Copying files...</value>
   </data>
+  <data name="App.Switch.AccessDenied" xml:space="preserve">
+    <value>没有权限写入游戏目录，请确认以管理员身份运行，且游戏目录不在受 ACE 保护的磁盘上。</value>
+  </data>
   <data name="App.Switch.DoneCopy" xml:space="preserve">
     <value>游戏启动中···</value>
   </data>

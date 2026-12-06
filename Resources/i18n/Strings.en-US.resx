@@ -1251,6 +1251,9 @@
   <data name="App.Switch.Copying" xml:space="preserve">
     <value>Copying files...</value>
   </data>
+  <data name="App.Switch.AccessDenied" xml:space="preserve">
+    <value>Permission to write to the game directory was denied. Please run as administrator and ensure the game directory is not on a drive protected by ACE.</value>
+  </data>
   <data name="App.Switch.DoneCopy" xml:space="preserve">
     <value>Server switched</value>
   </data>

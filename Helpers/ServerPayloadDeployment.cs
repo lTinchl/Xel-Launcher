@@ -125,7 +125,8 @@ namespace XelLauncher.Helpers
                     ValidateRequiredFiles(profile, sourcePath);
                     await DeployDirectoryCoreAsync(sourcePath, snapshot, false, maxRetries,
                         relativePath => IsOwnedByProfile(profile, relativePath)).ConfigureAwait(false);
-                    return await DeployProfileAsync(profile, snapshot, targetPath, false, maxRetries).ConfigureAwait(false);
+                    await DeployProfileAsync(profile, snapshot, targetPath, false, maxRetries).ConfigureAwait(false);
+                    return false;
                 }
                 catch (Exception ex)
                 {
@@ -149,7 +150,7 @@ namespace XelLauncher.Helpers
 
             try
             {
-                var allHardLinked = await DeployDirectoryCoreAsync(
+                await DeployDirectoryCoreAsync(
                         paths.Source,
                         stagingDirectory,
                         // A channel profile owns SDK/login/config files that may
@@ -206,7 +207,8 @@ namespace XelLauncher.Helpers
                     throw;
                 }
 
-                return allHardLinked;
+                // 配置文件部署始终使用独立文件，不使用硬链接。
+                return false;
             }
             catch (Exception ex)
             {

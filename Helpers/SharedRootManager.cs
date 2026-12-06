@@ -513,10 +513,7 @@ namespace XelLauncher.Helpers
                 .ToArray();
 
             var score = 0;
-            foreach (var path in required)
-            {
-                score++;
-            }
+            score += required.Count;
             foreach (var path in exclusive)
             {
                 if (File.Exists(SafeCombine(rootPath, path))) score += 12;
