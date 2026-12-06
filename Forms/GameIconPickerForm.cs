@@ -101,7 +101,8 @@ namespace XelLauncher.Forms
                 _iconName = iconName;
                 _label = label;
                 DoubleBuffered = true;
-                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                         ControlStyles.ResizeRedraw, true);
                 _icon = LoadIcon(iconName);
                 _accent = accent;
                 UpdateTheme(AntdUI.Config.IsDark);
@@ -135,8 +136,12 @@ namespace XelLauncher.Forms
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
+                // Draw within the host-scaled card; do not scale controls or fonts again.
+                float scale = Math.Min(Width / 120F, Height / 110F);
+                int Pixels(int value) => Math.Max(1, (int)Math.Round(value * scale));
+
                 var rect = new Rectangle(1, 1, Width - 3, Height - 3);
-                int r = 10;
+                int r = Pixels(10);
 
                 using var bgBrush = new SolidBrush(_hovered ? _bgHover : _bgNormal);
                 using var path = RoundRect(rect, r);
@@ -148,15 +153,15 @@ namespace XelLauncher.Forms
 
                 if (_icon != null)
                 {
-                    int iconSize = 56;
+                    int iconSize = Pixels(56);
                     int ix = (Width - iconSize) / 2;
-                    int iy = 18;
+                    int iy = Pixels(18);
                     g.DrawImage(_icon, new Rectangle(ix, iy, iconSize, iconSize));
                 }
 
                 using var foreBrush = new SolidBrush(_fore);
-                var textRect = new Rectangle(4, Height - 36, Width - 8, 32);
-                var sf = new StringFormat
+                var textRect = new Rectangle(Pixels(4), Height - Pixels(36), Width - Pixels(8), Pixels(32));
+                using var sf = new StringFormat
                 {
                     Alignment = StringAlignment.Center,
                     LineAlignment = StringAlignment.Center,
