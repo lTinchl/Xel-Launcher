@@ -76,11 +76,16 @@ namespace XelLauncher.Forms
             {
                 Visible = false,
                 BackColor = bodyBack,
+                // Modal scales these initial bounds once; anchoring handles later resizes.
+                Location = new Point(_notesFrame.ClientSize.Width - 18, 14),
+                Size = new Size(8, _notesFrame.ClientSize.Height - 28),
+                Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Right,
             };
             _scrollBar.ScrollRequested += ScrollNotesToTrackTop;
             _scrollBar.MouseWheel += HandleNotesMouseWheel;
             _scrollBar.DragEnded += () => RevealScrollBar(autoHide: true);
-            _notesFrame.Resize += (s, e) => LayoutScrollBar();
+            _notes.Resize += (s, e) => UpdateScrollBar();
+            _scrollBar.Resize += (s, e) => UpdateScrollBar();
             _notesFrame.MouseWheel += HandleNotesMouseWheel;
             _notesFrame.MouseEnter += (s, e) => _notes.Focus();
 
@@ -107,7 +112,7 @@ namespace XelLauncher.Forms
 
             _notesFrame.Controls.Add(_notes);
             _notesFrame.Controls.Add(_scrollBar);
-            LayoutScrollBar();
+            _scrollBar.BringToFront();
             Controls.Add(_notesFrame);
             Controls.Add(_okButton);
         }
@@ -214,16 +219,6 @@ namespace XelLauncher.Forms
 
             _scrollHideTimer.Stop();
             _scrollHideTimer.Start();
-        }
-
-        private void LayoutScrollBar()
-        {
-            if (_scrollBar == null) return;
-
-            _scrollBar.Location = new Point(Math.Max(0, _notesFrame.ClientSize.Width - 18), 14);
-            _scrollBar.Size = new Size(8, Math.Max(24, _notesFrame.ClientSize.Height - 28));
-            _scrollBar.BringToFront();
-            UpdateScrollBar();
         }
 
         private void UpdateScrollBar()
