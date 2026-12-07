@@ -830,6 +830,8 @@ namespace XelLauncher.Forms
             {
                 if (IsDisposed) return;
 
+                Debug.WriteLine($"[DPI] Settings Config={AntdUI.Config.Dpi} Device={DeviceDpi} Form={FindForm()?.DeviceDpi} Switch={swExtra.Size} Input={_inputPath.Size} Content={Size} FontHeight={lblPathSection.Font.Height} Handle={IsHandleCreated}");
+
                 int gapTiny = Math.Max(6, lblPathSection.Font.Height / 3);
                 int gapSmall = Math.Max(10, lblPathSection.Font.Height / 2);
                 int gapMedium = Math.Max(14, lblPathSection.Font.Height * 2 / 3);

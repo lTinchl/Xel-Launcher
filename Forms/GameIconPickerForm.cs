@@ -168,6 +168,7 @@ namespace XelLauncher.Forms
                     Trimming = StringTrimming.EllipsisCharacter,
                 };
                 using var font = new Font("Microsoft YaHei UI", 8.5F);
+                System.Diagnostics.Debug.WriteLine($"[DPI] Picker Config={AntdUI.Config.Dpi} Device={DeviceDpi} Form={FindForm()?.DeviceDpi} Card={Size} GraphicsDpi={g.DpiY} DesignScale={scale} IconSize={Pixels(56)} TextRect={textRect} FontPt={font.Size} FontHeight={font.Height}");
                 g.DrawString(_label, font, foreBrush, textRect, sf);
             }
 

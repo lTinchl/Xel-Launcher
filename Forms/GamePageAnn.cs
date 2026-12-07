@@ -488,6 +488,7 @@ public class NoticeItem
 
             int rowTop = 54;
             int rowH = 28;
+            System.Diagnostics.Debug.WriteLine($"[DPI] Notice Config={AntdUI.Config.Dpi} Device={DeviceDpi} Size={Size} GraphicsDpi={g.DpiY} TitlePt={titleFont.Size} TitleHeight={titleFont.Height} RowPt={rowFontMuted.Size} RowHeight={rowFontMuted.Height} RowBoundsHeight={rowH} DateWidth=52");
             var notices = FilteredNotices;
             ClampNoticeScroll();
             int rowCount = Math.Min(VisibleNoticeRows, notices.Count);

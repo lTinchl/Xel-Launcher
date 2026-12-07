@@ -451,7 +451,8 @@ namespace XelLauncher.Forms
             public UpdateGlyph()
             {
                 SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
-                         ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
+                         ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor |
+                         ControlStyles.ResizeRedraw, true);
                 BackColor = Color.Transparent;
             }
 
@@ -460,22 +461,24 @@ namespace XelLauncher.Forms
                 base.OnPaint(e);
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
 
+                // Fit drawing coordinates to the bounds already scaled by the host.
+                float scale = Math.Min(Width, Height) / 50F;
                 using var halo = new SolidBrush(Color.FromArgb(34, AccentColor));
-                e.Graphics.FillEllipse(halo, 1, 1, Width - 3, Height - 3);
+                e.Graphics.FillEllipse(halo, scale, scale, Width - 3 * scale, Height - 3 * scale);
                 using var core = new SolidBrush(Color.FromArgb(58, AccentColor));
-                e.Graphics.FillEllipse(core, 7, 7, Width - 15, Height - 15);
+                e.Graphics.FillEllipse(core, 7 * scale, 7 * scale, Width - 15 * scale, Height - 15 * scale);
 
-                using var pen = new Pen(AccentColor, 2.4F)
+                using var pen = new Pen(AccentColor, 2.4F * scale)
                 {
                     StartCap = LineCap.Round,
                     EndCap = LineCap.Round,
                     LineJoin = LineJoin.Round,
                 };
                 var centerX = Width / 2F;
-                e.Graphics.DrawLine(pen, centerX, 30, centerX, 16);
-                e.Graphics.DrawLine(pen, centerX, 16, centerX - 5, 21);
-                e.Graphics.DrawLine(pen, centerX, 16, centerX + 5, 21);
-                e.Graphics.DrawLine(pen, centerX - 7, 32, centerX + 7, 32);
+                e.Graphics.DrawLine(pen, centerX, 30 * scale, centerX, 16 * scale);
+                e.Graphics.DrawLine(pen, centerX, 16 * scale, centerX - 5 * scale, 21 * scale);
+                e.Graphics.DrawLine(pen, centerX, 16 * scale, centerX + 5 * scale, 21 * scale);
+                e.Graphics.DrawLine(pen, centerX - 7 * scale, 32 * scale, centerX + 7 * scale, 32 * scale);
             }
         }
 

@@ -273,6 +273,7 @@ namespace XelLauncher.Forms
             panelLaunch.Width = x;
             PositionLaunchPanel();
             PositionNoticePanel();
+            Debug.WriteLine($"[DPI] Launch Config={AntdUI.Config.Dpi} Device={DeviceDpi} Form={FindForm()?.DeviceDpi} Start={GameStart.Size} Panel={panelLaunch.Size} Account={accountSelect?.Size} FontPt={GameStart.Font.Size} FontHeight={GameStart.Font.Height} Text={TextRenderer.MeasureText(GameStart.Text, GameStart.Font)} Handle={IsHandleCreated}");
         }
 
         private int ScaleLaunchPanelValue(int value)
