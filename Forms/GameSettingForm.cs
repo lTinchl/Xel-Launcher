@@ -24,14 +24,7 @@ namespace XelLauncher.Forms
         private Action _applyResponsiveLayout;
         private bool _suppressPathAutoSave;
 
-        private Size LogicalSize(int width, int height) => new Size(width, LogicalPixels(height));
-
-        private int LogicalPixels(int value)
-        {
-            using var g = CreateGraphics();
-            var scale = Math.Max(1F, g.DpiY / 96F);
-            return Math.Max(1, (int)Math.Round(value / scale));
-        }
+        private Size LogicalSize(int width, int height) => new Size(width, height);
 
         public GameSettingForm(GameEntry game, Overview overview, Action onAccountSwitchChanged = null, Action onPathChanged = null, GamePage gamePage = null)
         {
@@ -776,6 +769,7 @@ namespace XelLauncher.Forms
 
             swExtra.CheckedChanged += (s, e) => ApplyResponsiveLayout();
             Resize += (s, e) => ApplyResponsiveLayout();
+            DpiChangedAfterParent += (s, e) => { ApplyResponsiveLayout(); ResetPathDisplay(); };
             HandleCreated += (s, e) =>
             {
                 FitToDrawerHost();
@@ -843,7 +837,12 @@ namespace XelLauncher.Forms
                 int sidePadding = viewportWidth >= 420 ? 32 : 24;
                 int contentWidth = Math.Min(560, Math.Max(260, viewportWidth - sidePadding * 2));
                 int margin = Math.Max(sidePadding, (viewportWidth - contentWidth) / 2);
-                int switchX = margin + contentWidth - 36;
+                int switchHeight = lblPathSection.Font.Height * 5 / 4;
+                int switchWidth = switchHeight * 9 / 5;
+                foreach (Control control in contentPanel.Controls)
+                    if (control is AntdUI.Switch)
+                        control.Size = new Size(switchWidth, switchHeight);
+                int switchX = margin + contentWidth - switchWidth;
                 int contentRight = margin + contentWidth;
 
                 lblPathSection.Left = margin;

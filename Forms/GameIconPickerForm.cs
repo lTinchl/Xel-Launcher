@@ -90,6 +90,18 @@ namespace XelLauncher.Forms
 
         private class CardPanel : Panel
         {
+            private sealed class PaintTransformScope : IDisposable
+            {
+                private readonly Graphics _graphics;
+                private readonly GraphicsState _state;
+                public PaintTransformScope(Graphics graphics)
+                {
+                    _graphics = graphics;
+                    _state = graphics.Save();
+                }
+                public void Dispose() => _graphics.Restore(_state);
+            }
+
             private readonly string _iconName;
             private readonly string _label;
             private Bitmap _icon;
@@ -138,9 +150,12 @@ namespace XelLauncher.Forms
 
                 // Draw within the host-scaled card; do not scale controls or fonts again.
                 float scale = Math.Min(Width / 120F, Height / 110F);
-                int Pixels(int value) => Math.Max(1, (int)Math.Round(value * scale));
+                using var stateScope = new PaintTransformScope(g);
+                g.TranslateTransform((Width - 120F * scale) / 2F, (Height - 110F * scale) / 2F);
+                g.ScaleTransform(scale, scale);
+                int Pixels(int value) => value;
 
-                var rect = new Rectangle(1, 1, Width - 3, Height - 3);
+                var rect = new Rectangle(1, 1, 117, 107);
                 int r = Pixels(10);
 
                 using var bgBrush = new SolidBrush(_hovered ? _bgHover : _bgNormal);
@@ -154,20 +169,20 @@ namespace XelLauncher.Forms
                 if (_icon != null)
                 {
                     int iconSize = Pixels(56);
-                    int ix = (Width - iconSize) / 2;
+                    int ix = (120 - iconSize) / 2;
                     int iy = Pixels(18);
                     g.DrawImage(_icon, new Rectangle(ix, iy, iconSize, iconSize));
                 }
 
                 using var foreBrush = new SolidBrush(_fore);
-                var textRect = new Rectangle(Pixels(4), Height - Pixels(36), Width - Pixels(8), Pixels(32));
+                var textRect = new Rectangle(4, 74, 112, 32);
                 using var sf = new StringFormat
                 {
                     Alignment = StringAlignment.Center,
                     LineAlignment = StringAlignment.Center,
                     Trimming = StringTrimming.EllipsisCharacter,
                 };
-                using var font = new Font("Microsoft YaHei UI", 8.5F);
+                using var font = new Font("Microsoft YaHei UI", 8.5F * 96F / 72F, FontStyle.Regular, GraphicsUnit.Pixel);
                 System.Diagnostics.Debug.WriteLine($"[DPI] Picker Config={AntdUI.Config.Dpi} Device={DeviceDpi} Form={FindForm()?.DeviceDpi} Card={Size} GraphicsDpi={g.DpiY} DesignScale={scale} IconSize={Pixels(56)} TextRect={textRect} FontPt={font.Size} FontHeight={font.Height}");
                 g.DrawString(_label, font, foreBrush, textRect, sf);
             }

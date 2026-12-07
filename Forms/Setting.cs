@@ -122,6 +122,8 @@ namespace XelLauncher
             HideInternalUiOptions();
             ApplyModernLayout();
             ApplyThemeColors();
+            HandleCreated += (s, e) => BeginInvoke((Action)LayoutSoftwareRows);
+            DpiChangedAfterParent += (s, e) => LayoutSoftwareRows();
             btnSoftware.Click += (s, e) => ShowPanel(0);
             btnLog.Click += (s, e) => ShowPanel(1);
             btnUpdate.Click += (s, e) => ShowPanel(2);
@@ -1204,6 +1206,12 @@ namespace XelLauncher
             {
                 _archiveLauncherImagesLabel.Text = L("App.Setting.ArchiveLauncherImages");
             }
+            LayoutSoftwareRows();
+        }
+
+        private void LayoutSoftwareRows()
+        {
+            if (_softwareCard == null) return;
             const int firstVisibleRow = 5;
             var maxVisibleRow = firstVisibleRow - 1;
             foreach (Control control in tableSoftware.Controls)
@@ -1214,7 +1222,10 @@ namespace XelLauncher
                     maxVisibleRow = Math.Max(maxVisibleRow, row);
             }
 
-            var rowHeight = D(43);
+            var fontHeight = label6.Font.Height;
+            var switchHeight = fontHeight * 5 / 4;
+            tableSoftware.ColumnStyles[1].Width = switchHeight * 9 / 5 + fontHeight;
+            var rowHeight = fontHeight * 5 / 2;
             for (int i = firstVisibleRow; i <= maxVisibleRow && i < tableSoftware.RowStyles.Count; i++)
             {
                 tableSoftware.RowStyles[i].SizeType = SizeType.Absolute;
@@ -1229,7 +1240,7 @@ namespace XelLauncher
             foreach (Control control in tableSoftware.Controls)
             {
                 if (control is AntdUI.Switch sw)
-                    sw.Size = DSize(50, 30);
+                    sw.Size = new Size(switchHeight * 9 / 5, switchHeight);
             }
         }
 

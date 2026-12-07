@@ -465,7 +465,10 @@ namespace XelLauncher.Forms
                 return CollapsedHome();
             }
 
-            int noticeHeight = Width < 760 ? 132 : 150;
+            using var noticeTitleFont = new Font("Microsoft YaHei UI", 13F, FontStyle.Bold);
+            using var noticeRowFont = new Font("Microsoft YaHei UI", 9.5F, FontStyle.Bold);
+            int noticeHeight = 13 + noticeTitleFont.Height + 12
+                + 3 * (noticeRowFont.Height + Math.Max(4, noticeRowFont.Height / 3)) + 8;
             int y = launchPanelHome.Y + panelLaunch.Height - noticeHeight;
             if (y < 24)
             {
@@ -476,7 +479,7 @@ namespace XelLauncher.Forms
             if (_noticePanel.IsCollapsed)
                 _noticePanel.SetCollapsed(false);
 
-            int noticeWidth = Math.Min(660, availableWidth);
+            int noticeWidth = Math.Min(_noticePanel.GetPreferredExpandedWidth(noticeHeight), availableWidth);
             return new Rectangle(left, y, noticeWidth, noticeHeight);
         }
 

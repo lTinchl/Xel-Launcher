@@ -486,10 +486,13 @@ public class NoticeItem
 
             PaintCategoryTabs(g, textX, 13, textW, titleFont, tabFont);
 
-            int rowTop = 54;
-            int rowH = 28;
+            int rowTop = 13 + titleFont.Height + 12;
+            int rowH = rowFont.Height + Math.Max(4, rowFont.Height / 3);
             System.Diagnostics.Debug.WriteLine($"[DPI] Notice Config={AntdUI.Config.Dpi} Device={DeviceDpi} Size={Size} GraphicsDpi={g.DpiY} TitlePt={titleFont.Size} TitleHeight={titleFont.Height} RowPt={rowFontMuted.Size} RowHeight={rowFontMuted.Height} RowBoundsHeight={rowH} DateWidth=52");
             var notices = FilteredNotices;
+            int dateWidth = notices.Count == 0 ? 0 : notices.Max(item =>
+                TextRenderer.MeasureText(g, item.Date, rowFontMuted, Size.Empty,
+                    TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width);
             ClampNoticeScroll();
             int rowCount = Math.Min(VisibleNoticeRows, notices.Count);
             int scrollBarWidth = notices.Count > rowCount ? 12 : 0;
@@ -503,8 +506,8 @@ public class NoticeItem
                 bool hovered = sourceIndex == _hoverNoticeSourceIndex;
                 var fore = hovered ? Color.White : Color.FromArgb(145, 255, 255, 255);
                 var font = hovered ? rowFont : rowFontMuted;
-                var titleRect = new Rectangle(textX, rowTop + i * rowH, textW - 56 - scrollBarWidth, rowH);
-                var dateRect = new Rectangle(textX + textW - 52 - scrollBarWidth, rowTop + i * rowH, 52, rowH);
+                var titleRect = new Rectangle(textX, rowTop + i * rowH, Math.Max(0, textW - dateWidth - 8 - scrollBarWidth), rowH);
+                var dateRect = new Rectangle(textX + textW - dateWidth - scrollBarWidth, rowTop + i * rowH, dateWidth, rowH);
                 _noticeHits.Add(new NoticeHit(new Rectangle(textX - 6, rowTop + i * rowH + 2, textW - scrollBarWidth + 2, rowH - 4), item, sourceIndex));
 
                 if (hovered)
@@ -810,7 +813,7 @@ public class NoticeItem
                     ? value
                     : active ? 1F : 0F;
                 var maxSize = TextRenderer.MeasureText(category, activeFont, Size.Empty, TextFormatFlags.NoPadding);
-                int tabW = Math.Min(Math.Max(maxSize.Width + 16, 48), 86);
+                int tabW = maxSize.Width + 16;
                 if (currentX + tabW > x + width) break;
 
                 using var font = new Font(
@@ -819,7 +822,7 @@ public class NoticeItem
                     FontStyle.Bold);
                 var size = TextRenderer.MeasureText(category, font, Size.Empty, TextFormatFlags.NoPadding);
                 int textAlpha = ClampAlpha((int)Math.Round(120 + 135 * progress));
-                var tabRect = new Rectangle(currentX, y, tabW, 28);
+                var tabRect = new Rectangle(currentX, y, tabW, activeFont.Height + 4);
                 _categoryHits.Add(new CategoryHit(tabRect, category));
                 TextRenderer.DrawText(g, category, font, tabRect,
                     Color.FromArgb(textAlpha, 255, 255, 255),
@@ -829,7 +832,7 @@ public class NoticeItem
                     int underlineWidth = Math.Max(18, Math.Min(tabW - 8, (int)(maxSize.Width * 0.72F)));
                     activeUnderline = new RectangleF(
                         currentX + Math.Max(0, (maxSize.Width - underlineWidth) / 2F),
-                        y + 25,
+                        y + activeFont.Height + 2,
                         underlineWidth,
                         3);
                 }
@@ -960,10 +963,20 @@ public class NoticeItem
 
         private int GetBannerThumbnailWidth()
         {
-            if (CurrentBannerImage == null || Width < 410)
-                return 0;
+            var image = CurrentBannerImage;
+            if (image == null || Height <= 16) return 0;
+            int imageWidth = (int)Math.Round((Height - 16) * (double)image.Width / image.Height);
+            // Keep the image aspect ratio and reserve readable space for the list.
+            int textWidth = (int)Math.Round(280 * DeviceDpi / 96F);
+            return Width >= imageWidth + textWidth + 36 ? imageWidth : 0;
+        }
 
-            return Width >= 560 ? 242 : 154;
+        public int GetPreferredExpandedWidth(int height)
+        {
+            var image = CurrentBannerImage;
+            int imageWidth = image == null ? 0 : (int)Math.Round(
+                Math.Max(0, height - 16) * (double)image.Width / image.Height);
+            return imageWidth + (int)Math.Round(360 * DeviceDpi / 96F) + 36;
         }
 
         private static bool NearlySame(RectangleF a, RectangleF b, float tolerance = 0.1F) =>
@@ -1076,6 +1089,7 @@ public class NoticeItem
 
         private static void DrawCoverImage(Graphics g, Image image, Rectangle dst)
         {
+            if (dst.Width <= 0 || dst.Height <= 0) return;
             if (image == null)
             {
                 using var empty = new LinearGradientBrush(dst, Color.FromArgb(40, 80, 120), Color.FromArgb(18, 20, 26), 45F);
@@ -1083,21 +1097,12 @@ public class NoticeItem
                 return;
             }
 
-            float srcRatio = (float)image.Width / image.Height;
-            float dstRatio = (float)dst.Width / dst.Height;
-            RectangleF src;
-            if (srcRatio > dstRatio)
-            {
-                float srcW = image.Height * dstRatio;
-                src = new RectangleF((image.Width - srcW) / 2f, 0, srcW, image.Height);
-            }
-            else
-            {
-                float srcH = image.Width / dstRatio;
-                src = new RectangleF(0, (image.Height - srcH) / 2f, image.Width, srcH);
-            }
-
-            g.DrawImage(image, dst, src, GraphicsUnit.Pixel);
+            // The viewport follows the active image's aspect ratio. Each adjacent
+            // slide also uses its own aspect ratio rather than adding letterboxes.
+            float width = dst.Height * (float)image.Width / image.Height;
+            var fitted = new RectangleF(dst.X + (dst.Width - width) / 2F,
+                dst.Y, width, dst.Height);
+            g.DrawImage(image, fitted, new RectangleF(0, 0, image.Width, image.Height), GraphicsUnit.Pixel);
         }
 
         private static GraphicsPath RoundedRect(Rectangle rect, int radius)

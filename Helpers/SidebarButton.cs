@@ -74,7 +74,9 @@ namespace XelLauncher.Helpers
         {
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            float scale = DeviceDpi / 96F;
+            // Overview owns button bounds. Draw in proportion to those bounds
+            // instead of introducing a second DPI source for dynamic controls.
+            float scale = Math.Min(Width / 88F, Height / 64F);
 
             float active = Math.Max(_selectedProgress, _hoverProgress * 0.72F);
 

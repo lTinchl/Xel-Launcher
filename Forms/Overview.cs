@@ -69,6 +69,10 @@ namespace XelLauncher.Forms
             panelSidebarItems.AutoScroll = false;
             panelSidebarItems.OverlayScrollEnabled = true;
             panelSidebarItems.SizeChanged += (s, e) => LayoutSidebarButtons(false);
+            DpiChanged += (s, e) => BeginInvoke((Action)(() =>
+            {
+                if (!IsDisposed) RebuildSidebar();
+            }));
             panelSidebarItems.ScrollPositionChanged += (s, e) => LayoutSidebarButtons(false);
             var globals = new AntdUI.SelectItem[] {
                 new AntdUI.SelectItem(Localizer.GetRequiredString("App.Lang.Chinese"),"zh-CN"),
