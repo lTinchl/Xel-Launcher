@@ -222,6 +222,8 @@ namespace XelLauncher.Forms
             panelLaunch.Controls.Add(floatMenu);
 
             DpiChangedAfterParent += (s, e) => ApplyLaunchPanelLayout();
+            GameStart.TextChanged += (s, e) => ApplyLaunchPanelLayout();
+            HandleCreated += (s, e) => BeginInvoke((Action)ApplyLaunchPanelLayout);
 
         }
 
@@ -244,6 +246,17 @@ namespace XelLauncher.Forms
         private void ApplyLaunchPanelLayout()
         {
             if (panelLaunch == null || GameStart == null || floatMenu == null) return;
+
+            // Always derive device bounds from design values; never scale existing bounds.
+            var textSize = TextRenderer.MeasureText(GameStart.Text, GameStart.Font);
+            var height = Math.Max(ScaleLaunchPanelValue(52), textSize.Height + ScaleLaunchPanelValue(16));
+            GameStart.Size = new Size(Math.Max(ScaleLaunchPanelValue(164),
+                textSize.Width + textSize.Height + ScaleLaunchPanelValue(40)), height);
+            accountSelect.Size = new Size(ScaleLaunchPanelValue(164), height);
+            btnAccountManage.Size = new Size(ScaleLaunchPanelValue(44), ScaleLaunchPanelValue(44));
+            btnPreload.Size = new Size(height, height);
+            floatMenu.Size = new Size(ScaleLaunchPanelValue(48), ScaleLaunchPanelValue(48));
+            panelLaunch.Height = height;
 
             var hasAccounts = btnAccountManage?.Visible == true && accountSelect?.Visible == true;
             var hasPreload = btnPreload?.Visible == true;
