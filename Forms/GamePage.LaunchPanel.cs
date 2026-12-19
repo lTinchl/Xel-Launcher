@@ -37,8 +37,6 @@ namespace XelLauncher.Forms
             {
                 IconSvg = "UserOutlined",
                 Type = AntdUI.TTypeMini.Primary,
-                Size = new Size(44, 44),
-                Location = new Point(4, 4),
                 BorderWidth = 0,
                 Radius = 22,
                 WaveSize = 0,
@@ -48,8 +46,6 @@ namespace XelLauncher.Forms
 
             accountSelect = new AntdUI.Select
             {
-                Location = new Point(56, 0),
-                Size = new Size(164, 52),
                 Radius = 24,
                 BorderWidth = 1F,
                 PlaceholderText = Localizer.GetRequiredString("App.Game.SelectAccount"),
@@ -64,8 +60,6 @@ namespace XelLauncher.Forms
             {
                 IconSvg = "CloudDownloadOutlined",
                 Type = AntdUI.TTypeMini.Primary,
-                Size = new Size(52, 52),
-                Location = new Point(224, 0),
                 BorderWidth = 0,
                 Radius = 26,
                 WaveSize = 4,
@@ -79,12 +73,9 @@ namespace XelLauncher.Forms
                 BackExtend = "135, #6253E1, #04BEFE",
                 IconSvg = "PoweroffOutlined",
                 Text = Localizer.GetRequiredString("App.Game.Start"),
-                Location = new Point(224, 0),
-                Size = new Size(164, 52),
                 BorderWidth = 0,
                 Radius = 24,
                 WaveSize = 0,
-                Padding = new Padding(4),
                 LoadingWaveColor = Color.FromArgb(60, 255, 255, 255),
                 Type = AntdUI.TTypeMini.Primary,
                 Font = new Font("Microsoft YaHei UI", 12.5F, FontStyle.Bold),
@@ -98,8 +89,6 @@ namespace XelLauncher.Forms
             {
                 BackExtend = "135, #04BEFE, #3a7bd5",
                 IconSvg = "MenuOutlined",
-                Location = new Point(400, 2),
-                Size = new Size(48, 48),
                 BorderWidth = 0,
                 Radius = 24,
                 WaveSize = 0,
@@ -211,7 +200,6 @@ namespace XelLauncher.Forms
                 Shadow = 0,
                 ShadowOpacity = 0F,
                 BackColor = Color.Transparent,
-                Size = new Size(448, 52),
                 Anchor = AnchorStyles.None,
             };
 
@@ -221,8 +209,9 @@ namespace XelLauncher.Forms
             panelLaunch.Controls.Add(GameStart);
             panelLaunch.Controls.Add(floatMenu);
 
+            // A page can be created hidden; child Visible includes the parent's visibility.
+            VisibleChanged += (s, e) => { if (Visible) ApplyLaunchPanelLayout(); };
             DpiChangedAfterParent += (s, e) => ApplyLaunchPanelLayout();
-
         }
 
         private void RefreshPreloadButton()
@@ -248,37 +237,36 @@ namespace XelLauncher.Forms
             var hasAccounts = btnAccountManage?.Visible == true && accountSelect?.Visible == true;
             var hasPreload = btnPreload?.Visible == true;
             var x = 0;
-            var compactGap = ScaleLaunchPanelValue(4);
-            var regularGap = ScaleLaunchPanelValue(8);
+            // Always start from 96-DPI dimensions, not previously scaled bounds.
+            var compactGap = LogicalToDeviceUnits(4);
+            var regularGap = LogicalToDeviceUnits(8);
+            var height = LogicalToDeviceUnits(52);
+            var width = LogicalToDeviceUnits(164);
 
             if (hasAccounts)
             {
-                btnAccountManage.Location = new Point(compactGap, compactGap);
-                accountSelect.Location = new Point(btnAccountManage.Right + regularGap, 0);
+                var size = LogicalToDeviceUnits(44);
+                btnAccountManage.SetBounds(compactGap, (height - size) / 2, size, size);
+                accountSelect.SetBounds(btnAccountManage.Right + regularGap, 0, width, height);
                 x = accountSelect.Right + compactGap;
             }
 
             if (hasPreload)
             {
-                btnPreload.Location = new Point(x, 0);
+                btnPreload.SetBounds(x, 0, height, height);
                 x = btnPreload.Right + compactGap;
             }
 
-            GameStart.Location = new Point(x, 0);
+            GameStart.Padding = new Padding(compactGap);
+            GameStart.SetBounds(x, 0, width, height);
             x = GameStart.Right + regularGap;
 
-            floatMenu.Location = new Point(x, ScaleLaunchPanelValue(2));
-            x = floatMenu.Right;
+            var menuSize = LogicalToDeviceUnits(48);
+            floatMenu.SetBounds(x, (height - menuSize) / 2, menuSize, menuSize);
 
-            panelLaunch.Width = x;
+            panelLaunch.Size = new Size(floatMenu.Right, height);
             PositionLaunchPanel();
             PositionNoticePanel();
-        }
-
-        private int ScaleLaunchPanelValue(int value)
-        {
-            var dpi = DeviceDpi > 0 ? DeviceDpi : 96;
-            return Math.Max(1, (int)Math.Round(value * dpi / 96F));
         }
 
         private void ResetInstallStateAfterDownloadCacheClear(string path)
