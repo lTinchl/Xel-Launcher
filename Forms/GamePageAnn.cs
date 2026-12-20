@@ -317,7 +317,7 @@ public class NoticeItem
 
             if (_touchScrolling)
             {
-                int deltaRows = (int)Math.Round((_touchStartY - e.Y) / 24D);
+                int deltaRows = (int)Math.Round((_touchStartY - e.Y) / (double)S(24));
                 _noticeScroll = _touchStartScroll + deltaRows;
                 ClampNoticeScroll();
                 Invalidate();
@@ -328,11 +328,11 @@ public class NoticeItem
             {
                 int dx = e.X - _bannerTouchStartX;
                 int dy = e.Y - _bannerTouchStartY;
-                if (Math.Abs(dx) < 4 && Math.Abs(dy) < 4) return;
+                if (Math.Abs(dx) < S(4) && Math.Abs(dy) < S(4)) return;
                 if (Math.Abs(dx) < Math.Abs(dy)) return;
 
                 _bannerDragOffset = Math.Max(-_bannerRect.Width, Math.Min(_bannerRect.Width, dx));
-                if (Math.Abs(_bannerDragOffset) > 8)
+                if (Math.Abs(_bannerDragOffset) > S(8))
                     _bannerTouchMoved = true;
                 Invalidate();
                 return;
@@ -358,7 +358,7 @@ public class NoticeItem
             }
             else if (_bannerTouching && _bannerTouchMoved && _banners.Count > 1)
             {
-                int threshold = Math.Max(42, _bannerRect.Width / 4);
+                int threshold = Math.Max(S(42), _bannerRect.Width / 4);
                 if (_bannerDragOffset <= -threshold)
                     StartBannerSlide(_bannerDragOffset, -_bannerRect.Width, 1);
                 else if (_bannerDragOffset >= threshold)
@@ -423,6 +423,8 @@ public class NoticeItem
             base.OnPaintBackground(pevent);
         }
 
+        private int S(int value) => LogicalToDeviceUnits(value);
+
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
@@ -432,6 +434,7 @@ public class NoticeItem
             _noticeHits.Clear();
             _categoryHits.Clear();
             _collapseToggleRect = Rectangle.Empty;
+            _bannerRect = _listRect = _scrollTrackRect = _scrollThumbRect = Rectangle.Empty;
 
             if (IsCollapsed)
             {
@@ -440,7 +443,7 @@ public class NoticeItem
             }
 
             var rect = new Rectangle(1, 1, Width - 3, Height - 3);
-            using (var path = RoundedRect(rect, 16))
+            using (var path = RoundedRect(rect, S(16)))
             using (var bg = new SolidBrush(Color.FromArgb(188, 34, 37, 43)))
             using (var border = new Pen(Color.FromArgb(34, 255, 255, 255), 1))
             {
@@ -450,14 +453,14 @@ public class NoticeItem
 
             PaintCollapseToggle(g, false);
 
-            int pad = 8;
+            int pad = S(8);
             int thumbW = GetBannerThumbnailWidth();
             int thumbH = Height - pad * 2;
             _bannerRect = thumbW > 0 ? new Rectangle(pad, pad, thumbW, thumbH) : Rectangle.Empty;
 
             if (thumbW > 0)
             {
-                using (var imgPath = RoundedRect(_bannerRect, 10))
+                using (var imgPath = RoundedRect(_bannerRect, S(10)))
                 {
                     g.SetClip(imgPath);
                     PaintBannerImages(g, _bannerRect);
@@ -469,30 +472,31 @@ public class NoticeItem
                     Color.FromArgb(10, 0, 0, 0),
                     Color.FromArgb(110, 0, 0, 0),
                     LinearGradientMode.Vertical);
-                using var overlayPath = RoundedRect(_bannerRect, 10);
+                using var overlayPath = RoundedRect(_bannerRect, S(10));
                 g.FillPath(overlay, overlayPath);
                 PaintDots(g, _bannerRect);
                 PaintBannerArrows(g);
             }
 
-            int textX = pad + thumbW + (thumbW > 0 ? 20 : 0);
+            int textX = pad + thumbW + (thumbW > 0 ? S(20) : 0);
             int textW = Width - textX - pad;
-            if (textW <= 80) return;
+            if (textW <= S(80)) return;
 
             using var titleFont = new Font("Microsoft YaHei UI", 13F, FontStyle.Bold);
             using var tabFont = new Font("Microsoft YaHei UI", 9.5F, FontStyle.Bold);
             using var rowFont = new Font("Microsoft YaHei UI", 9.5F, FontStyle.Bold);
             using var rowFontMuted = new Font("Microsoft YaHei UI", 9.5F, FontStyle.Regular);
 
-            PaintCategoryTabs(g, textX, 13, textW, titleFont, tabFont);
+            PaintCategoryTabs(g, textX, S(13), _collapseToggleRect.Left - S(6) - textX, titleFont, tabFont);
 
-            int rowTop = 54;
-            int rowH = 28;
+            int rowTop = S(54);
+            int rowH = S(28);
             var notices = FilteredNotices;
             ClampNoticeScroll();
             int rowCount = Math.Min(VisibleNoticeRows, notices.Count);
-            int scrollBarWidth = notices.Count > rowCount ? 12 : 0;
-            _listRect = new Rectangle(textX - 6, rowTop, textW + 2, rowCount * rowH);
+            int rowWidth = textW - (notices.Count > rowCount ? S(12) : 0);
+            int dateWidth = S(52);
+            _listRect = new Rectangle(textX - S(6), rowTop, textW + S(2), rowCount * rowH);
             for (int i = 0; i < rowCount; i++)
             {
                 int sourceIndex = _noticeScroll + i;
@@ -502,24 +506,26 @@ public class NoticeItem
                 bool hovered = sourceIndex == _hoverNoticeSourceIndex;
                 var fore = hovered ? Color.White : Color.FromArgb(145, 255, 255, 255);
                 var font = hovered ? rowFont : rowFontMuted;
-                var titleRect = new Rectangle(textX, rowTop + i * rowH, textW - 56 - scrollBarWidth, rowH);
-                var dateRect = new Rectangle(textX + textW - 52 - scrollBarWidth, rowTop + i * rowH, 52, rowH);
-                _noticeHits.Add(new NoticeHit(new Rectangle(textX - 6, rowTop + i * rowH + 2, textW - scrollBarWidth + 2, rowH - 4), item, sourceIndex));
+                int rowY = rowTop + i * rowH;
+                var titleRect = new Rectangle(textX, rowY, rowWidth - dateWidth - S(4), rowH);
+                var dateRect = new Rectangle(textX + rowWidth - dateWidth, rowY, dateWidth, rowH);
+                var hitRect = new Rectangle(_listRect.Left, rowY + S(2), rowWidth + S(2), rowH - S(4));
+                _noticeHits.Add(new NoticeHit(hitRect, item, sourceIndex));
 
                 if (hovered)
                 {
                     using var activeBg = new SolidBrush(Color.FromArgb(30, 255, 255, 255));
-                    using var activePath = RoundedRect(new Rectangle(textX - 6, rowTop + i * rowH + 2, textW - scrollBarWidth + 2, rowH - 4), 5);
+                    using var activePath = RoundedRect(hitRect, S(5));
                     g.FillPath(activeBg, activePath);
                 }
 
                 TextRenderer.DrawText(g, item.Title, font, titleRect, fore,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
                 TextRenderer.DrawText(g, item.Date, rowFontMuted, dateRect, Color.FromArgb(130, 255, 255, 255),
-                    TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+                    TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
             }
 
-            PaintScrollBar(g, textX + textW - 8, rowTop + 3, rowCount * rowH - 6);
+            PaintScrollBar(g, textX + textW - S(8), rowTop + S(3), rowCount * rowH - S(6));
         }
 
         private void ToggleCollapsed()
@@ -535,12 +541,12 @@ public class NoticeItem
             var rect = new Rectangle(1, 1, Width - 3, Height - 3);
             _collapseToggleRect = rect;
             using (var shadow = new SolidBrush(Color.FromArgb(42, 0, 0, 0)))
-            using (var shadowPath = RoundedRect(new Rectangle(rect.X + 1, rect.Y + 2, rect.Width, rect.Height), 18))
+            using (var shadowPath = RoundedRect(new Rectangle(rect.X + 1, rect.Y + 2, rect.Width, rect.Height), S(18)))
             {
                 g.FillPath(shadow, shadowPath);
             }
 
-            using (var path = RoundedRect(rect, 18))
+            using (var path = RoundedRect(rect, S(18)))
             using (var bg = new LinearGradientBrush(rect,
                 BlendWithAlpha(ToggleBackColor, Color.FromArgb(18, 21, 28), 0.72F, 222),
                 BlendWithAlpha(ToggleBackColor, Color.FromArgb(18, 21, 28), 0.86F, 226),
@@ -555,7 +561,7 @@ public class NoticeItem
             TextRenderer.DrawText(g,
                 NoticeTitle,
                 titleFont,
-                new Rectangle(18, 1, Math.Max(40, Width - 68), Height - 2),
+                new Rectangle(S(18), 1, Math.Max(S(40), Width - S(68)), Height - 2),
                 Color.White,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
 
@@ -564,9 +570,9 @@ public class NoticeItem
 
         private void PaintCollapseToggle(Graphics g, bool collapsed)
         {
-            int size = collapsed ? 22 : 28;
-            int x = collapsed ? Width - size - 17 : Width - size - 10;
-            int y = collapsed ? (Height - size) / 2 : 9;
+            int size = S(collapsed ? 22 : 28);
+            int x = Width - size - S(collapsed ? 17 : 10);
+            int y = collapsed ? (Height - size) / 2 : S(9);
             var iconRect = new Rectangle(x, y, size, size);
             if (!collapsed) _collapseToggleRect = iconRect;
 
@@ -582,7 +588,7 @@ public class NoticeItem
                 g.FillPath(bg, path);
             }
 
-            using var pen = new Pen(Color.FromArgb(225, 255, 255, 255), 2F)
+            using var pen = new Pen(Color.FromArgb(225, 255, 255, 255), size / 14F)
             {
                 StartCap = LineCap.Round,
                 EndCap = LineCap.Round,
@@ -591,7 +597,7 @@ public class NoticeItem
 
             if (collapsed)
             {
-                using var arrowPen = new Pen(Color.FromArgb(224, 255, 255, 255), 1.8F)
+                using var arrowPen = new Pen(Color.FromArgb(224, 255, 255, 255), size * 1.8F / 22F)
                 {
                     StartCap = LineCap.Round,
                     EndCap = LineCap.Round,
@@ -622,10 +628,10 @@ public class NoticeItem
 
         private Rectangle GetBannerArrowRect(bool next)
         {
-            int size = Math.Min(28, Math.Min(_bannerRect.Width / 4, _bannerRect.Height - 16));
+            int size = Math.Min(S(28), Math.Min(_bannerRect.Width / 4, _bannerRect.Height - S(16)));
             if (size <= 0) return Rectangle.Empty;
             return new Rectangle(
-                next ? _bannerRect.Right - size - 6 : _bannerRect.Left + 6,
+                next ? _bannerRect.Right - size - S(6) : _bannerRect.Left + S(6),
                 _bannerRect.Top + (_bannerRect.Height - size) / 2,
                 size, size);
         }
@@ -643,7 +649,7 @@ public class NoticeItem
                 float cy = rect.Top + rect.Height / 2F;
                 float direction = next ? 1F : -1F;
                 float unit = rect.Width / 7F;
-                using var pen = new Pen(Color.White, 1.8F)
+                using var pen = new Pen(Color.White, rect.Width * 1.8F / 28F)
                 {
                     StartCap = LineCap.Round,
                     EndCap = LineCap.Round,
@@ -799,6 +805,10 @@ public class NoticeItem
             if (_categories.Count == 0) RebuildCategories();
             EnsureCategoryTextProgress();
 
+            int gap = S(8);
+            int maxTabWidth = Math.Min(S(86), (width - gap * (_categories.Count - 1)) / _categories.Count);
+            if (maxTabWidth < S(10)) return;
+
             int currentX = x;
             RectangleF? activeUnderline = null;
             for (int i = 0; i < _categories.Count; i++)
@@ -808,41 +818,40 @@ public class NoticeItem
                 float progress = _categoryTextProgress.TryGetValue(category, out var value)
                     ? value
                     : active ? 1F : 0F;
-                var maxSize = TextRenderer.MeasureText(category, activeFont, Size.Empty, TextFormatFlags.NoPadding);
-                int tabW = Math.Min(Math.Max(maxSize.Width + 16, 48), 86);
-                if (currentX + tabW > x + width) break;
+                const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+                var maxSize = TextRenderer.MeasureText(g, category, activeFont, Size.Empty, flags);
+                int tabW = Math.Min(Math.Max(maxSize.Width + S(16), S(48)), maxTabWidth);
 
                 using var font = new Font(
                     tabFont.FontFamily,
                     tabFont.Size + (activeFont.Size - tabFont.Size) * progress,
                     FontStyle.Bold);
-                var size = TextRenderer.MeasureText(category, font, Size.Empty, TextFormatFlags.NoPadding);
                 int textAlpha = ClampAlpha((int)Math.Round(120 + 135 * progress));
-                var tabRect = new Rectangle(currentX, y, tabW, 28);
+                var tabRect = new Rectangle(currentX, y, tabW, S(28));
                 _categoryHits.Add(new CategoryHit(tabRect, category));
                 TextRenderer.DrawText(g, category, font, tabRect,
                     Color.FromArgb(textAlpha, 255, 255, 255),
-                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+                    flags | TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
                 if (active)
                 {
-                    int underlineWidth = Math.Max(18, Math.Min(tabW - 8, (int)(maxSize.Width * 0.72F)));
+                    int underlineWidth = Math.Min(tabW - S(8), Math.Max(S(18), (int)(maxSize.Width * 0.72F)));
                     activeUnderline = new RectangleF(
-                        currentX + Math.Max(0, (maxSize.Width - underlineWidth) / 2F),
-                        y + 25,
+                        currentX + Math.Max(0, (Math.Min(tabW, maxSize.Width) - underlineWidth) / 2F),
+                        y + S(25),
                         underlineWidth,
-                        3);
+                        S(3));
                 }
 
-                currentX += tabW + 8;
+                currentX += tabW + gap;
             }
 
             if (activeUnderline.HasValue)
             {
                 SetCategoryUnderlineTarget(activeUnderline.Value);
                 using var accent = new SolidBrush(Color.FromArgb(255, 225, 0));
-                using var path = RoundedRect(Rectangle.Round(_categoryUnderlineBounds), 1);
+                using var path = RoundedRect(Rectangle.Round(_categoryUnderlineBounds), S(1));
                 var state = g.Save();
-                g.SetClip(new Rectangle(x, y, width, 32), CombineMode.Intersect);
+                g.SetClip(new Rectangle(x, y, width, S(32)), CombineMode.Intersect);
                 g.FillPath(accent, path);
                 g.Restore(state);
             }
@@ -944,25 +953,15 @@ public class NoticeItem
                 return;
             }
 
-            const int pad = 8;
-            int thumbW = GetBannerThumbnailWidth();
-            int textX = pad + thumbW + (thumbW > 0 ? 20 : 0);
-            int textW = Width - textX - pad;
-            if (textW <= 0)
-            {
-                Invalidate();
-                return;
-            }
-
-            Invalidate(new Rectangle(Math.Max(0, textX - 6), 8, Math.Min(Width - textX + 6, textW + 12), 38));
+            Invalidate(new Rectangle(0, S(8), Width, S(38)));
         }
 
         private int GetBannerThumbnailWidth()
         {
-            if (CurrentBannerImage == null || Width < 410)
+            if (CurrentBannerImage == null || Width < S(410))
                 return 0;
 
-            return Width >= 560 ? 242 : 154;
+            return S(Width >= S(560) ? 242 : 154);
         }
 
         private static bool NearlySame(RectangleF a, RectangleF b, float tolerance = 0.1F) =>
@@ -987,19 +986,19 @@ public class NoticeItem
                 return;
             }
 
-            _scrollTrackRect = new Rectangle(x, y, 4, height);
-            int thumbHeight = Math.Max(22, height * VisibleNoticeRows / count);
+            _scrollTrackRect = new Rectangle(x, y, S(4), height);
+            int thumbHeight = Math.Max(S(22), height * VisibleNoticeRows / count);
             int maxScroll = MaxNoticeScroll;
             int travel = Math.Max(1, height - thumbHeight);
             int thumbTop = y + (maxScroll == 0 ? 0 : _noticeScroll * travel / maxScroll);
-            _scrollThumbRect = new Rectangle(x - 2, thumbTop, 8, thumbHeight);
+            _scrollThumbRect = new Rectangle(x - S(2), thumbTop, S(8), thumbHeight);
 
             using var track = new SolidBrush(Color.FromArgb(32, 255, 255, 255));
             using var thumb = new SolidBrush(_scrollDragging
                 ? Color.FromArgb(188, 255, 255, 255)
                 : Color.FromArgb(112, 255, 255, 255));
-            using var trackPath = RoundedRect(_scrollTrackRect, 2);
-            using var thumbPath = RoundedRect(_scrollThumbRect, 4);
+            using var trackPath = RoundedRect(_scrollTrackRect, S(2));
+            using var thumbPath = RoundedRect(_scrollThumbRect, S(4));
             g.FillPath(track, trackPath);
             g.FillPath(thumb, thumbPath);
         }
@@ -1056,19 +1055,20 @@ public class NoticeItem
         {
             if (_banners.Count <= 1) return;
 
-            int dotW = 18;
-            int dotH = 4;
-            int gap = 5;
+            int gap = S(5);
+            int dotW = Math.Min(S(18), (rect.Width - gap) / _banners.Count - gap);
+            int dotH = S(4);
+            if (dotW < dotH) return;
             int totalW = _banners.Count * dotW + (_banners.Count - 1) * gap;
             int x = rect.Left + (rect.Width - totalW) / 2;
-            int y = rect.Bottom - 14;
+            int y = rect.Bottom - S(14);
 
             for (int i = 0; i < _banners.Count; i++)
             {
                 using var brush = new SolidBrush(i == _selectedBannerIndex
                     ? Color.FromArgb(235, 255, 255, 255)
                     : Color.FromArgb(95, 255, 255, 255));
-                using var path = RoundedRect(new Rectangle(x + i * (dotW + gap), y, dotW, dotH), 2);
+                using var path = RoundedRect(new Rectangle(x + i * (dotW + gap), y, dotW, dotH), dotH / 2);
                 g.FillPath(brush, path);
             }
         }
@@ -1114,7 +1114,7 @@ public class NoticeItem
         private bool IsInsidePanel(Point location)
         {
             if (Width <= 0 || Height <= 0) return false;
-            using var path = RoundedRect(new Rectangle(1, 1, Width - 3, Height - 3), 16);
+            using var path = RoundedRect(new Rectangle(1, 1, Width - 3, Height - 3), S(IsCollapsed ? 18 : 16));
             return path.IsVisible(location);
         }
 

@@ -11,14 +11,10 @@ namespace XelLauncher.Forms
         {
             if (!IsHandleCreated) return;
 
-            using var subFont = new System.Drawing.Font("Microsoft YaHei UI", 9F);
-            int iconAndPad = 134;
-            int subWidth = TextRenderer.MeasureText(windowBar.SubText ?? "", subFont).Width;
-            int badgeX = iconAndPad + subWidth + 8;
-            int badgeY = 4;
-
-            updateBadge.Size = new System.Drawing.Size(18, 18);
-            updateBadge.Location = new System.Drawing.Point(badgeX, badgeY);
+            // PageHeader raises SizeChanged when its measured title + version width changes.
+            int badgeX = windowBar.DisplayRectangle.Left + ScaleForDpi(8);
+            int size = ScaleForDpi(18);
+            updateBadge.SetBounds(badgeX, ScaleForDpi(4), size, size);
             updateBadge.BringToFront();
         }
 

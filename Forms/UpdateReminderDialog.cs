@@ -18,6 +18,7 @@ namespace XelLauncher.Forms
 
     internal sealed class UpdateReminderDialog : UserControl
     {
+        private const int ActionButtonWidth = 160;
         private readonly RoundedPanel _notesCard;
         private readonly ReleaseNotesView _notes;
         private readonly ThinScrollBar _scrollBar;
@@ -51,7 +52,7 @@ namespace XelLauncher.Forms
             var glyph = new UpdateGlyph
             {
                 Location = new Point(20, 13),
-                Size = new Size(50, 50),
+                Size = new Size(UpdateGlyph.DesignSize, UpdateGlyph.DesignSize),
                 AccentColor = _accent,
             };
 
@@ -141,19 +142,30 @@ namespace XelLauncher.Forms
             var btnUpdate = CreateButton(
                 L("App.Update.DownloadNow", "立即更新"),
                 AntdUI.TTypeMini.Primary,
-                UpdateReminderAction.UpdateNow,
-                112);
+                UpdateReminderAction.UpdateNow);
             var btnSuppress = CreateButton(
                 L("App.Update.SuppressVersion", "当前版本不再提醒"),
                 AntdUI.TTypeMini.Default,
-                UpdateReminderAction.SuppressVersion,
-                160);
+                UpdateReminderAction.SuppressVersion);
 
-            var actionButtonWidth = Math.Max(btnUpdate.Width, btnSuppress.Width);
-            btnUpdate.Width = actionButtonWidth;
-            btnSuppress.Width = actionButtonWidth;
             btnUpdate.Location = new Point(Width - 20 - btnUpdate.Width, 290);
             btnSuppress.Location = new Point(btnUpdate.Left - 10 - btnSuppress.Width, 290);
+
+            // TextRenderer returns device pixels; measure only after the modal has scaled its content.
+            void LayoutActions(object sender, EventArgs e)
+            {
+                using var graphics = CreateGraphics();
+                int Measure(AntdUI.Button button) => TextRenderer.MeasureText(
+                    graphics, button.Text, button.Font, Size.Empty, TextFormatFlags.NoPadding).Width;
+                var gap = LogicalToDeviceUnits(10);
+                var desired = Math.Max(Measure(btnUpdate), Measure(btnSuppress)) + LogicalToDeviceUnits(36);
+                var width = Math.Min((closeHint.Width - gap) / 2, Math.Max(LogicalToDeviceUnits(ActionButtonWidth), desired));
+                btnUpdate.Width = btnSuppress.Width = width;
+                btnUpdate.Left = closeHint.Right - width;
+                btnSuppress.Left = btnUpdate.Left - gap - width;
+            }
+            Load += LayoutActions;
+            DpiChangedAfterParent += LayoutActions;
 
             _notesCard.Controls.Add(notesTitle);
             _notesCard.Controls.Add(_notes);
@@ -194,22 +206,14 @@ namespace XelLauncher.Forms
         private AntdUI.Button CreateButton(
             string text,
             AntdUI.TTypeMini type,
-            UpdateReminderAction action,
-            int minimumWidth)
+            UpdateReminderAction action)
         {
-            using var font = new Font("Microsoft YaHei UI", 9F);
-            var width = Math.Max(minimumWidth, TextRenderer.MeasureText(
-                text,
-                font,
-                Size.Empty,
-                TextFormatFlags.NoPadding).Width + 36);
-
             var button = new AntdUI.Button
             {
                 Text = text,
                 Type = type,
                 Radius = 7,
-                Size = new Size(width, 36),
+                Size = new Size(ActionButtonWidth, 36),
                 Font = new Font("Microsoft YaHei UI", 9F),
                 TextAlign = ContentAlignment.MiddleCenter,
                 TabStop = false,
@@ -296,7 +300,7 @@ namespace XelLauncher.Forms
                 return;
             }
 
-            var thumbHeight = Math.Max(22, _scrollBar.Height * _notes.ClientSize.Height / _notes.ContentHeight);
+            var thumbHeight = Math.Max(LogicalToDeviceUnits(22), _scrollBar.Height * _notes.ClientSize.Height / _notes.ContentHeight);
             var thumbTop = (_scrollBar.Height - thumbHeight) * _notes.ScrollOffset / _notes.MaxScroll;
             _scrollBar.SetThumb(thumbTop, thumbHeight);
             _scrollBar.Visible = true;
@@ -323,6 +327,8 @@ namespace XelLauncher.Forms
             public int ContentHeight { get; private set; }
             public int ScrollOffset => _scrollOffset;
             public int MaxScroll => Math.Max(0, ContentHeight - ClientSize.Height);
+            private int TextWidth => Math.Max(1, ClientSize.Width - LogicalToDeviceUnits(22));
+            private int LineHeight => (int)Math.Ceiling(_bodyFont.GetHeight(DeviceDpi));
 
             public ReleaseNotesView(
                 IReadOnlyList<string> items,
@@ -341,19 +347,21 @@ namespace XelLauncher.Forms
 
             public void RecalculateLayout()
             {
-                if (!IsHandleCreated || ClientSize.Width <= 20) return;
+                if (!IsHandleCreated || ClientSize.Width <= LogicalToDeviceUnits(22)) return;
 
                 using var graphics = CreateGraphics();
                 ConfigureTextRendering(graphics);
                 using var format = CreateTextFormat();
                 _itemHeights.Clear();
 
-                var textWidth = Math.Max(1, ClientSize.Width - 22);
-                var total = 2;
+                var textWidth = TextWidth;
+                var lineHeight = LineHeight;
+                var spacing = LogicalToDeviceUnits(6);
+                var total = LogicalToDeviceUnits(2);
                 foreach (var item in _items)
                 {
                     var measured = graphics.MeasureString(item, _bodyFont, textWidth, format);
-                    var height = Math.Max(_bodyFont.Height, (int)Math.Ceiling(measured.Height)) + 6;
+                    var height = Math.Max(lineHeight, (int)Math.Ceiling(measured.Height)) + spacing;
                     _itemHeights.Add(height);
                     total += height;
                 }
@@ -377,7 +385,13 @@ namespace XelLauncher.Forms
             {
                 var notches = delta / 120;
                 if (notches == 0) return;
-                SetScrollOffset(_scrollOffset - notches * Math.Max(24, _bodyFont.Height * 2));
+                SetScrollOffset(_scrollOffset - notches * Math.Max(LogicalToDeviceUnits(24), LineHeight * 2));
+            }
+
+            protected override void OnDpiChangedAfterParent(EventArgs e)
+            {
+                base.OnDpiChangedAfterParent(e);
+                RecalculateLayout();
             }
 
             protected override void OnResize(EventArgs e)
@@ -401,15 +415,20 @@ namespace XelLauncher.Forms
                 using var bulletBrush = new SolidBrush(_accentColor);
                 using var format = CreateTextFormat();
 
-                var y = 2 - _scrollOffset;
+                var lineHeight = LineHeight;
+                var inset = LogicalToDeviceUnits(2);
+                var bulletSize = LogicalToDeviceUnits(3);
+                var bulletOffset = Math.Max(LogicalToDeviceUnits(5), (lineHeight - bulletSize) / 2F);
+                var textLeft = LogicalToDeviceUnits(14);
+                var textWidth = TextWidth;
+                var y = inset - _scrollOffset;
                 for (var i = 0; i < _items.Count; i++)
                 {
-                    var height = i < _itemHeights.Count ? _itemHeights[i] : _bodyFont.Height + 6;
+                    var height = i < _itemHeights.Count ? _itemHeights[i] : lineHeight + LogicalToDeviceUnits(6);
                     if (y + height >= 0 && y <= ClientSize.Height)
                     {
-                        var bulletY = y + Math.Max(5F, (_bodyFont.Height - 3F) / 2F);
-                        e.Graphics.FillEllipse(bulletBrush, 2F, bulletY, 3F, 3F);
-                        var textRect = new RectangleF(14F, y, Math.Max(1F, ClientSize.Width - 22F), height);
+                        e.Graphics.FillEllipse(bulletBrush, inset, y + bulletOffset, bulletSize, bulletSize);
+                        var textRect = new RectangleF(textLeft, y, textWidth, height);
                         e.Graphics.DrawString(_items[i], _bodyFont, textBrush, textRect, format);
                     }
 
@@ -445,6 +464,8 @@ namespace XelLauncher.Forms
 
         private sealed class UpdateGlyph : Control
         {
+            public const int DesignSize = 50;
+
             [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
             public Color AccentColor { get; set; } = Color.FromArgb(22, 119, 255);
 
@@ -460,10 +481,12 @@ namespace XelLauncher.Forms
                 base.OnPaint(e);
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
 
+                var state = e.Graphics.Save();
+                e.Graphics.ScaleTransform(Width / (float)DesignSize, Height / (float)DesignSize);
                 using var halo = new SolidBrush(Color.FromArgb(34, AccentColor));
-                e.Graphics.FillEllipse(halo, 1, 1, Width - 3, Height - 3);
+                e.Graphics.FillEllipse(halo, 1, 1, DesignSize - 3, DesignSize - 3);
                 using var core = new SolidBrush(Color.FromArgb(58, AccentColor));
-                e.Graphics.FillEllipse(core, 7, 7, Width - 15, Height - 15);
+                e.Graphics.FillEllipse(core, 7, 7, DesignSize - 15, DesignSize - 15);
 
                 using var pen = new Pen(AccentColor, 2.4F)
                 {
@@ -471,11 +494,12 @@ namespace XelLauncher.Forms
                     EndCap = LineCap.Round,
                     LineJoin = LineJoin.Round,
                 };
-                var centerX = Width / 2F;
+                var centerX = DesignSize / 2F;
                 e.Graphics.DrawLine(pen, centerX, 30, centerX, 16);
                 e.Graphics.DrawLine(pen, centerX, 16, centerX - 5, 21);
                 e.Graphics.DrawLine(pen, centerX, 16, centerX + 5, 21);
                 e.Graphics.DrawLine(pen, centerX - 7, 32, centerX + 7, 32);
+                e.Graphics.Restore(state);
             }
         }
 
@@ -484,7 +508,7 @@ namespace XelLauncher.Forms
             private readonly Color _trackColor;
             private readonly Color _thumbColor;
             private int _thumbTop;
-            private int _thumbHeight = 36;
+            private int _thumbHeight;
             private int _dragStartY;
             private int _dragStartTop;
 
@@ -505,7 +529,7 @@ namespace XelLauncher.Forms
 
             public void SetThumb(int top, int height)
             {
-                _thumbHeight = Math.Max(12, Math.Min(Height, height));
+                _thumbHeight = Math.Min(Height, height);
                 _thumbTop = Math.Max(0, Math.Min(Math.Max(0, Height - _thumbHeight), top));
                 Invalidate();
             }
@@ -516,8 +540,10 @@ namespace XelLauncher.Forms
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
                 using var track = new SolidBrush(_trackColor);
                 using var thumb = new SolidBrush(_thumbColor);
-                e.Graphics.FillRectangle(track, 2, 0, 4, Height);
-                e.Graphics.FillRectangle(thumb, 2, _thumbTop, 4, _thumbHeight);
+                var width = LogicalToDeviceUnits(4);
+                var left = (Width - width) / 2;
+                e.Graphics.FillRectangle(track, left, 0, width, Height);
+                e.Graphics.FillRectangle(thumb, left, _thumbTop, width, _thumbHeight);
             }
 
             protected override void OnMouseDown(MouseEventArgs e)
@@ -578,9 +604,11 @@ namespace XelLauncher.Forms
             {
                 base.OnPaint(e);
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                using var path = CreateRoundRectPath(new Rectangle(1, 1, Width - 3, Height - 3), Radius);
+                var inset = LogicalToDeviceUnits(1);
+                var trim = LogicalToDeviceUnits(3);
+                using var path = CreateRoundRectPath(new Rectangle(inset, inset, Width - trim, Height - trim), LogicalToDeviceUnits(Radius));
                 using var fill = new SolidBrush(FillColor);
-                using var pen = new Pen(BorderColor, 1F);
+                using var pen = new Pen(BorderColor, DeviceDpi / 96F);
                 e.Graphics.FillPath(fill, path);
                 e.Graphics.DrawPath(pen, path);
             }

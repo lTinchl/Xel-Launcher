@@ -16,6 +16,26 @@ namespace XelLauncher.Forms
             Invalidate();
         }
 
+        protected override void OnDraw(AntdUI.DrawEventArgs e)
+        {
+            int? captionWidth = null;
+            var text = Text;
+            if (AntdUI.Config.TextRenderingHighQuality && e.Graphics is { } graphics &&
+                (HasIcon || Loading) && !string.IsNullOrEmpty(text))
+            {
+                // AntdUI gives icon captions their exact typographic width. At fractional
+                // DPI, AddString can drop the last glyph. Keep GDI+'s overhang allowance.
+                int width = (int)Math.Ceiling(graphics.MeasureString(text, Font).Width);
+                int lineHeight = e.Canvas.MeasureText(AntdUI.Config.NullText, Font).Height;
+                int iconWidth = (int)(lineHeight * IconRatio) + (int)(lineHeight * IconGap);
+                if (width + iconWidth <= ReadRectangle.Width)
+                    captionWidth = width;
+            }
+
+            VirtualWidth = captionWidth;
+            base.OnDraw(e);
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             if (!_runningAppearance)

@@ -68,10 +68,9 @@ namespace XelLauncher.Forms
             _coverPictureBox.Controls.Add(_noticePanel);
             bool cachedContentLoadStarted = false;
             HandleCreated += (s, e) => {
-                PositionLaunchPanel();
+                ApplyLaunchPanelLayout();
                 PositionGameInfoBadge();
                 PositionToolSidebar();
-                PositionNoticePanel();
                 UpdateLaunchPanelColor();
                 if (!cachedContentLoadStarted)
                 {
@@ -277,10 +276,9 @@ namespace XelLauncher.Forms
             if (panelLaunch == null || _coverPictureBox == null)
                 return;
 
+            _launchPanelHome = GetLaunchPanelHome();
             if (_switchAnimationActive)
                 return;
-
-            _launchPanelHome = GetLaunchPanelHome();
 
             panelLaunch.Location = _launchPanelHome;
             panelLaunch.BringToFront();
@@ -406,8 +404,8 @@ namespace XelLauncher.Forms
         {
             if (panelLaunch == null || _coverPictureBox == null) return Point.Empty;
 
-            int x = _coverPictureBox.Width - panelLaunch.Width - 16;
-            int y = _coverPictureBox.Height - panelLaunch.Height - 12;
+            int x = _coverPictureBox.Width - panelLaunch.Width - LogicalToDeviceUnits(16);
+            int y = _coverPictureBox.Height - panelLaunch.Height - LogicalToDeviceUnits(12);
             return new Point(Math.Max(0, x), Math.Max(0, y));
         }
 
@@ -416,28 +414,30 @@ namespace XelLauncher.Forms
             if (_noticePanel == null || panelLaunch == null || !_noticePanel.HasNoticeContent)
                 return Rectangle.Empty;
 
-            const int left = 28;
-            const int minReadableWidth = 420;
-            const int toolGap = 18;
-            const int collapsedWidth = 190;
-            const int collapsedHeight = 46;
-            const int collapsedGap = 10;
+            int left = LogicalToDeviceUnits(28);
+            int minTop = LogicalToDeviceUnits(24);
+            int minReadableWidth = LogicalToDeviceUnits(420);
+            int toolGap = LogicalToDeviceUnits(18);
+            int collapsedWidth = LogicalToDeviceUnits(190);
+            int collapsedHeight = LogicalToDeviceUnits(46);
+            int collapsedGap = LogicalToDeviceUnits(10);
+            int rightLimit = (_coverPictureBox?.Width ?? Width) - left;
 
             Rectangle CollapsedHome()
             {
                 int rowY = launchPanelHome == Point.Empty
-                    ? Math.Max(24, (_coverPictureBox?.Height ?? Height) - collapsedHeight - 12)
+                    ? Math.Max(minTop, (_coverPictureBox?.Height ?? Height) - collapsedHeight - LogicalToDeviceUnits(12))
                     : launchPanelHome.Y + (panelLaunch.Height - collapsedHeight) / 2;
                 int sameRowRight = launchPanelHome.X - collapsedGap;
                 if (sameRowRight - left >= collapsedWidth)
-                    return new Rectangle(left, Math.Max(24, rowY), collapsedWidth, collapsedHeight);
+                    return new Rectangle(left, Math.Max(minTop, rowY), collapsedWidth, collapsedHeight);
 
                 int aboveY = launchPanelHome == Point.Empty
                     ? rowY
                     : launchPanelHome.Y - collapsedHeight - collapsedGap;
-                int maxX = (_coverPictureBox?.Width ?? Width) - collapsedWidth - 28;
+                int maxX = (_coverPictureBox?.Width ?? Width) - collapsedWidth - left;
                 int x = Math.Max(0, Math.Min(left, maxX));
-                int y = Math.Max(24, aboveY);
+                int y = Math.Max(minTop, aboveY);
                 return new Rectangle(x, y, collapsedWidth, collapsedHeight);
             }
 
@@ -448,7 +448,6 @@ namespace XelLauncher.Forms
                 return CollapsedHome();
             }
 
-            int rightLimit = _coverPictureBox?.Width - 28 ?? Width - 28;
             if (_toolSidebar != null && _toolSidebar.Visible)
             {
                 var toolHome = GetToolSidebarHome();
@@ -465,9 +464,10 @@ namespace XelLauncher.Forms
                 return CollapsedHome();
             }
 
-            int noticeHeight = Width < 760 ? 132 : 150;
+            // Keep enough room for the header and all three rows even on narrow pages.
+            int noticeHeight = LogicalToDeviceUnits(150);
             int y = launchPanelHome.Y + panelLaunch.Height - noticeHeight;
-            if (y < 24)
+            if (y < minTop)
             {
                 _noticePanel.SetCollapsed(true);
                 return CollapsedHome();
@@ -476,7 +476,7 @@ namespace XelLauncher.Forms
             if (_noticePanel.IsCollapsed)
                 _noticePanel.SetCollapsed(false);
 
-            int noticeWidth = Math.Min(660, availableWidth);
+            int noticeWidth = Math.Min(LogicalToDeviceUnits(660), availableWidth);
             return new Rectangle(left, y, noticeWidth, noticeHeight);
         }
 

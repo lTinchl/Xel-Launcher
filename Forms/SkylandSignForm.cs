@@ -316,15 +316,7 @@ namespace XelLauncher.Forms
                 BackColor = Color.Transparent,
             };
             _logPanel = logPanel;
-            logPanel.Paint += (s, e) =>
-            {
-                e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                using var path = CreateRoundRectPath(new Rectangle(0, 0, logPanel.Width - 1, logPanel.Height - 1), 8);
-                using var fill = new SolidBrush(logBack);
-                using var pen = new Pen(logBorder, 1F);
-                e.Graphics.FillPath(fill, path);
-                e.Graphics.DrawPath(pen, path);
-            };
+            logPanel.Paint += (s, e) => SignLogDrawing.DrawPanel(e.Graphics, logPanel, logBack, logBorder);
 
             _logBox = new NoCaretRichTextBox
             {
@@ -367,6 +359,10 @@ namespace XelLauncher.Forms
                 Visible = false,
             };
             _logScrollBar.ScrollRequested += ScrollLogToTrackTop;
+            _logScrollBar.SizeChanged += (s, e) =>
+            {
+                if (_logScrollBar.Visible) UpdateLogScrollBar();
+            };
             _logScrollBar.MouseWheel += HandleLogMouseWheel;
             _logScrollBar.MouseEnter += (s, e) => RevealLogScrollBar(autoHide: false);
             _logScrollBar.MouseLeave += (s, e) => ScheduleLogScrollBarHide(logPanel);
@@ -439,23 +435,6 @@ namespace XelLauncher.Forms
                 Radius = 6,
                 Margin = new Padding(0, 0, 10, 0),
             };
-        }
-
-        private static System.Drawing.Drawing2D.GraphicsPath CreateRoundRectPath(Rectangle rect, int radius)
-        {
-            var path = new System.Drawing.Drawing2D.GraphicsPath();
-            var diameter = radius * 2;
-            var arc = new Rectangle(rect.Location, new Size(diameter, diameter));
-
-            path.AddArc(arc, 180, 90);
-            arc.X = rect.Right - diameter;
-            path.AddArc(arc, 270, 90);
-            arc.Y = rect.Bottom - diameter;
-            path.AddArc(arc, 0, 90);
-            arc.X = rect.Left;
-            path.AddArc(arc, 90, 90);
-            path.CloseFigure();
-            return path;
         }
 
         private void LoadConfig()
@@ -732,7 +711,7 @@ namespace XelLauncher.Forms
             }
 
             var trackHeight = _logScrollBar.Height;
-            var thumbHeight = Math.Max(28, trackHeight * visibleLines / totalLines);
+            var thumbHeight = Math.Max(_logScrollBar.LogicalToDeviceUnits(28), trackHeight * visibleLines / totalLines);
             var maxThumbTop = Math.Max(1, trackHeight - thumbHeight);
             var maxFirstVisible = Math.Max(1, totalLines - visibleLines);
             var thumbTop = Math.Min(maxThumbTop, Math.Max(0, firstVisible * maxThumbTop / maxFirstVisible));
@@ -872,7 +851,7 @@ namespace XelLauncher.Forms
             {
                 _trackColor = trackColor;
                 _thumbColor = thumbColor;
-                _thumbHeight = 42;
+                _thumbHeight = LogicalToDeviceUnits(42);
                 Cursor = Cursors.Hand;
                 SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                          ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw |
@@ -882,7 +861,7 @@ namespace XelLauncher.Forms
 
             public void SetThumb(int top, int height)
             {
-                var clampedHeight = Math.Max(12, Math.Min(Height, height));
+                var clampedHeight = Math.Min(Height, Math.Max(LogicalToDeviceUnits(12), height));
                 var clampedTop = Math.Max(0, Math.Min(Math.Max(0, Height - clampedHeight), top));
                 if (_thumbTop == clampedTop && _thumbHeight == clampedHeight) return;
 
@@ -894,15 +873,7 @@ namespace XelLauncher.Forms
             protected override void OnPaint(PaintEventArgs e)
             {
                 base.OnPaint(e);
-                e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-
-                using (var trackPath = CreateRoundRectPath(new Rectangle(2, 0, 4, Height), 2))
-                using (var trackFill = new SolidBrush(_trackColor))
-                    e.Graphics.FillPath(trackFill, trackPath);
-
-                using var thumbPath = CreateRoundRectPath(new Rectangle(2, _thumbTop, 4, _thumbHeight), 2);
-                using var thumbFill = new SolidBrush(_thumbColor);
-                e.Graphics.FillPath(thumbFill, thumbPath);
+                SignLogDrawing.DrawScrollBar(e.Graphics, ClientSize, _thumbTop, _thumbHeight, _trackColor, _thumbColor);
             }
 
             protected override void OnMouseDown(MouseEventArgs e)

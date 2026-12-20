@@ -1,6 +1,8 @@
 using Microsoft.Win32;
 using System;
 using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -114,9 +116,9 @@ namespace XelLauncher
                 _ => IsSystemDarkMode()
             };
             AcrylicPopupHelper.SyncThemeBackgrounds();
-            AntdUI.Config.TextRenderingHighQuality = true;
             AntdUI.Config.ShowInWindow = true;
             AntdUI.Config.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            AntdUI.Config.TextRenderingHighQuality = CanRenderInputGlyphs();
             AntdUI.Config.SetEmptyImageSvg(Properties.Resources.icon_empty, Properties.Resources.icon_empty_dark);
             AntdUI.SvgDb.Emoji = AntdUI.FluentFlat.Emoji;
             if (!string.IsNullOrEmpty(cfg.PrimaryColor))
@@ -124,6 +126,37 @@ namespace XelLauncher
 
             if (command == "m") Application.Run(new Main());
             else Application.Run(new Overview(command == "t"));
+        }
+
+        // AntdUI draws inputs and selects one glyph at a time. Some GDI+ builds
+        // produce empty paths at their own measured advance. In that case use
+        // anti-aliased DrawString rather than silently dropping typed characters.
+        private static bool CanRenderInputGlyphs()
+        {
+            try
+            {
+                using var graphics = Graphics.FromHwnd(IntPtr.Zero);
+                graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                using var font = new Font("Microsoft YaHei UI", 10.5F);
+                var canvas = new AntdUI.Core.CanvasGDI(graphics);
+                var format = AntdUI.Helper.TF(AntdUI.FormatFlags.Default);
+                var height = canvas.MeasureString(AntdUI.Config.NullText, font).Height;
+                using var path = new GraphicsPath();
+                foreach (char sample in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789中文")
+                {
+                    string glyph = sample.ToString();
+                    int width = canvas.MeasureString(glyph, font).Width;
+                    path.Reset();
+                    path.AddString(glyph, font.FontFamily, (int)font.Style, font.Size * (graphics.DpiY / 72F),
+                        new Rectangle(0, 0, width, height), format);
+                    if (path.PointCount == 0) return false;
+                }
+                return true;
+            }
+            catch (Exception ex) when (ex is ArgumentException or ExternalException)
+            {
+                return false;
+            }
         }
 
         private static Mutex TryCreateSingleInstance()

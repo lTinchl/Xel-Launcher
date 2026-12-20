@@ -43,13 +43,17 @@ namespace XelLauncher
         private System.Windows.Forms.Timer _updateDetailsRevealTimer;
         private System.Windows.Forms.Timer _tabUnderlineTimer;
         private double _latestVersionHue;
-        private int _updateCardTargetHeight = UpdateCardCompactHeight;
+        private bool _updateCardExpanded;
         private bool _showUpdateButtonsAfterExpand;
         private int _lastUpdateHeaderLayoutWidth;
         private readonly System.Diagnostics.Stopwatch _tabUnderlineStopwatch = new();
         private Rectangle _tabUnderlineFrom;
         private Rectangle _tabUnderlineTarget;
         private bool _tabUnderlineInitialized;
+        private readonly Font _bodyFont = new Font("Microsoft YaHei UI", 10.5F);
+        private readonly Font _labelFont = new Font("Microsoft YaHei UI", 11.5F);
+        private readonly Font _tabFont = new Font("Microsoft YaHei UI", 11F);
+        private readonly Font _activeTabFont = new Font("Microsoft YaHei UI", 11F, FontStyle.Bold);
         private Panel _tabBar;
         private Control _tabUnderline;
         private AntdUI.Label _settingTitle;
@@ -88,23 +92,37 @@ namespace XelLauncher
 
         private int UpdateCardCompactPixelHeight => D(UpdateCardCompactHeight);
         private int UpdateCardExpandedPixelHeight => D(UpdateCardExpandedHeight);
+        private int UpdateCardTargetHeight => _updateCardExpanded ? UpdateCardExpandedPixelHeight : UpdateCardCompactPixelHeight;
 
         private static string L(string key) =>
             AntdUI.Localization.Get(key, key);
 
-        private int D(int value) =>
-            Math.Max(1, (int)Math.Round(value * GetCurrentDpi() / 96D));
+        // AntdUI.Modal scales the unparented tree, including padding and table rows.
+        // Only layout performed after it attaches us needs device pixels.
+        private int D(int value) => Parent == null ? value : LogicalToDeviceUnits(value);
 
         private Size DSize(int width, int height) =>
             new(D(width), D(height));
 
-        private int GetCurrentDpi()
+        protected override void OnLoad(EventArgs e)
         {
-            if (IsHandleCreated)
-                return DeviceDpi;
+            base.OnLoad(e);
+            LayoutForDpi();
+        }
 
-            using var graphics = Graphics.FromHwnd(IntPtr.Zero);
-            return Math.Max(96, (int)Math.Round(graphics.DpiX));
+        protected override void OnDpiChangedAfterParent(EventArgs e)
+        {
+            base.OnDpiChangedAfterParent(e);
+            LayoutForDpi();
+        }
+
+        private void LayoutForDpi()
+        {
+            if (_updateHeaderCard == null || Parent == null) return;
+            LayoutTopTabs();
+            LayoutLogHeader();
+            _updateHeaderCard.Height = UpdateCardTargetHeight;
+            SetUpdateHeaderTitle(_updateHeaderTitle.Text);
         }
 
         public bool Animation, ShadowEnabled, ShowInWindow, ScrollBarHide, TextRenderingHighQuality, MinimizeToTray, StartWithWindows, CloseAfterLaunch, HideToTrayOnLaunch, UseHardLink, CheckGameUpdates, ArchiveLauncherImages, HideToolSidebar;
@@ -116,8 +134,7 @@ namespace XelLauncher
             InitializeComponent();
             AddArchiveLauncherImagesOption();
             AddGameDataOption();
-            _updateCardTargetHeight = UpdateCardCompactPixelHeight;
-            Size = DSize(600, 560);
+            Size = DialogHelper.FitModalToWorkArea(form, new Size(600, 560));
             MinimumSize = Size;
             HideInternalUiOptions();
             ApplyModernLayout();
@@ -135,6 +152,10 @@ namespace XelLauncher
                 _updateCardHeightTimer?.Dispose();
                 _updateDetailsRevealTimer?.Dispose();
                 _tabUnderlineTimer?.Dispose();
+                _bodyFont.Dispose();
+                _labelFont.Dispose();
+                _tabFont.Dispose();
+                _activeTabFont.Dispose();
             };
 
             switch1.Checked = Animation = AntdUI.Config.Animation;
@@ -325,7 +346,7 @@ namespace XelLauncher
             {
                 if (control is AntdUI.Label label)
                 {
-                    label.Font = new Font("Microsoft YaHei UI", 9.5F);
+                    label.Font = _labelFont;
                     label.ForeColor = normalText;
                     label.TextAlign = ContentAlignment.MiddleLeft;
                 }
@@ -337,7 +358,7 @@ namespace XelLauncher
             _logCard.Padding = new Padding(D(12), D(14), D(12), D(10));
             BuildLogScrollBar(cardBack);
             BuildLogHeader(surface, normalText, subtleText);
-            txtLog.Font = new Font("Consolas", 9F);
+            txtLog.Font = new Font("Consolas", 10.5F);
             txtLog.BackColor = cardBack;
             txtLog.ForeColor = normalText;
             txtLog.BorderStyle = BorderStyle.None;
@@ -347,6 +368,8 @@ namespace XelLauncher
             txtLog.TextChanged += (s, e) => UpdateLogScrollBar();
 
             panelUpdate.Padding = Padding.Empty;
+            // Keep the download row reachable when the expanded card is taller than the work area.
+            panelUpdate.AutoScroll = true;
             BuildUpdateHeader(cardBack, border, normalText, subtleText);
             lblCurrentVersionTitle.ForeColor = subtleText;
             lblLatestVersionTitle.ForeColor = subtleText;
@@ -355,6 +378,7 @@ namespace XelLauncher
             lblCurrentVersion.Font = new Font("Microsoft YaHei UI", 11.5F, FontStyle.Bold);
             lblLatestVersion.Font = new Font("Microsoft YaHei UI", 14F, FontStyle.Bold);
             btnCheckUpdate.Radius = 6;
+            btnCheckUpdate.Font = _bodyFont;
             btnCheckUpdate.Type = AntdUI.TTypeMini.Primary;
 
             if (txtChangelog.Parent != _updateNotesCard)
@@ -370,7 +394,7 @@ namespace XelLauncher
             txtChangelog.BorderStyle = BorderStyle.None;
             txtChangelog.ScrollBars = RichTextBoxScrollBars.None;
             txtChangelog.Dock = DockStyle.None;
-            txtChangelog.Font = new Font("Microsoft YaHei UI", 9.75F, FontStyle.Regular);
+            txtChangelog.Font = _bodyFont;
             txtChangelog.BackColor = _updateNotesCard.FillColor;
             txtChangelog.ForeColor = normalText;
             txtChangelog.WordWrap = true;
@@ -436,8 +460,8 @@ namespace XelLauncher
             _updateHeaderSubtitle = new AntdUI.Label
             {
                 Text = L("App.Update.CurrentVersion") + "：",
-                Size = DSize(IsEnglishUi ? 112 : 76, 24),
-                Font = new Font("Microsoft YaHei UI", 9F),
+                Size = DSize(IsEnglishUi ? 130 : 84, 24),
+                Font = _bodyFont,
                 ForeColor = subtleText,
             };
 
@@ -460,9 +484,9 @@ namespace XelLauncher
 
             lblLatestVersionTitle.LocalizationText = null;
             lblLatestVersionTitle.Text = L("App.Update.LatestVersion") + "：";
-            lblLatestVersionTitle.Size = DSize(IsEnglishUi ? 104 : 76, 24);
+            lblLatestVersionTitle.Size = _updateHeaderSubtitle.Size;
             lblLatestVersionTitle.Dock = DockStyle.None;
-            lblLatestVersionTitle.Font = new Font("Microsoft YaHei UI", 9F);
+            lblLatestVersionTitle.Font = _bodyFont;
             lblLatestVersionTitle.ForeColor = subtleText;
             lblLatestVersion.Size = DSize(96, 24);
             lblLatestVersion.Dock = DockStyle.None;
@@ -491,7 +515,6 @@ namespace XelLauncher
             _updateMarkdownDividerColor = AntdUI.Config.IsDark
                 ? Color.FromArgb(54, 62, 74)
                 : Color.FromArgb(208, 215, 222);
-            txtChangelog.Text = L("App.Update.ChangelogHint");
             _updateChangelogScrollBar = new ThinScrollBar(
                 AntdUI.Config.IsDark ? Color.FromArgb(48, 52, 60) : Color.FromArgb(236, 240, 246),
                 AntdUI.Config.IsDark ? Color.FromArgb(118, 128, 146) : Color.FromArgb(156, 166, 182));
@@ -523,15 +546,15 @@ namespace XelLauncher
             _updateAutoOption = new AntdUI.Label
             {
                 Text = L("App.Update.ReleaseDatePending"),
-                Size = DSize(IsEnglishUi ? 260 : 220, 24),
-                Font = new Font("Microsoft YaHei UI", 9F),
+                Size = DSize(IsEnglishUi ? 300 : 250, 24),
+                Font = _bodyFont,
                 ForeColor = subtleText,
             };
             _updateNotifyOption = new AntdUI.Label
             {
                 Text = L("App.Update.UpdateSizePending"),
-                Size = DSize(IsEnglishUi ? 260 : 220, 24),
-                Font = new Font("Microsoft YaHei UI", 9F),
+                Size = _updateAutoOption.Size,
+                Font = _bodyFont,
                 ForeColor = subtleText,
             };
 
@@ -575,8 +598,8 @@ namespace XelLauncher
 
             _updateDetailsRevealTimer?.Stop();
             _updateCardHeightTimer?.Stop();
-            _updateHeaderCard.Height = _updateCardTargetHeight;
-            SetUpdateDetailsVisible(_updateCardTargetHeight == UpdateCardExpandedPixelHeight);
+            _updateHeaderCard.Height = UpdateCardTargetHeight;
+            SetUpdateDetailsVisible(_updateCardExpanded);
             if (_showUpdateButtonsAfterExpand)
                 panelUpdateButtons.Visible = true;
             LayoutUpdateHeader();
@@ -589,12 +612,12 @@ namespace XelLauncher
             if (_updateHeaderCard == null) return;
 
             _updateDetailsRevealTimer?.Stop();
-            _updateCardTargetHeight = expanded ? UpdateCardExpandedPixelHeight : UpdateCardCompactPixelHeight;
+            _updateCardExpanded = expanded;
             _showUpdateButtonsAfterExpand = expanded && showButtonsWhenExpanded;
             var shouldAnimate = animate &&
                 AntdUI.Config.Animation &&
                 IsHandleCreated &&
-                _updateHeaderCard.Height != _updateCardTargetHeight;
+                _updateHeaderCard.Height != UpdateCardTargetHeight;
             SetUpdateDetailsVisible(expanded && !shouldAnimate);
 
             if (!expanded || (expanded && shouldAnimate))
@@ -607,7 +630,7 @@ namespace XelLauncher
             if (!shouldAnimate)
             {
                 _updateCardHeightTimer?.Stop();
-                _updateHeaderCard.Height = _updateCardTargetHeight;
+                _updateHeaderCard.Height = UpdateCardTargetHeight;
                 SetUpdateDetailsVisible(expanded);
                 if (_showUpdateButtonsAfterExpand)
                     panelUpdateButtons.Visible = true;
@@ -626,14 +649,14 @@ namespace XelLauncher
                         return;
                     }
 
-                    var delta = _updateCardTargetHeight - _updateHeaderCard.Height;
+                    var delta = UpdateCardTargetHeight - _updateHeaderCard.Height;
                     if (Math.Abs(delta) <= 2)
                     {
                         CompleteUpdateCardExpansion();
                         return;
                     }
 
-                    var step = Math.Max(10, Math.Abs(delta) / 4);
+                    var step = Math.Min(Math.Abs(delta), Math.Max(D(10), Math.Abs(delta) / 4));
                     _updateHeaderCard.Height += Math.Sign(delta) * step;
                 };
             }
@@ -709,7 +732,7 @@ namespace XelLauncher
             _updateAutoOption.Location = new Point(margin, _updateNotesCard.Bottom + D(18));
             _updateNotifyOption.Location = new Point(margin, _updateAutoOption.Bottom + D(2));
 
-            var downloadPanelHeight = _isDownloadingUpdate || progressDownload.Visible ? D(76) : D(38);
+            var downloadPanelHeight = _isDownloadingUpdate || progressDownload.Visible ? D(80) : D(44);
             var downloadTop = UpdateCardExpandedPixelHeight - margin - downloadPanelHeight;
             panelUpdateButtons.Location = new Point(margin, Math.Max(_updateNotifyOption.Bottom + D(14), downloadTop));
             panelUpdateButtons.Size = new Size(contentWidth, downloadPanelHeight);
@@ -717,7 +740,7 @@ namespace XelLauncher
             {
                 buttonPanel.Dock = DockStyle.None;
                 buttonPanel.Location = new Point(0, 0);
-                buttonPanel.Size = new Size(contentWidth, D(38));
+                buttonPanel.Size = new Size(contentWidth, D(44));
                 var setupWidth = Math.Max(D(IsEnglishUi ? 126 : 108), TextRenderer.MeasureText(btnDownloadSetup.Text, btnDownloadSetup.Font).Width + D(34));
                 var portableWidth = Math.Max(D(IsEnglishUi ? 118 : 112), TextRenderer.MeasureText(btnDownloadPortable.Text, btnDownloadPortable.Font).Width + D(34));
                 var cancelWidth = Math.Max(
@@ -790,6 +813,7 @@ namespace XelLauncher
 
         private void ConfigureUpdateButtons(Color surface, Color border, Color normalText)
         {
+            panelUpdateButtons.Font = _bodyFont;
             btnDownloadSetup.Text = L("App.Update.DownloadNow");
             btnDownloadSetup.LocalizationText = null;
             btnDownloadSetup.Type = AntdUI.TTypeMini.Success;
@@ -840,7 +864,7 @@ namespace XelLauncher
                     BorderWidth = 1F,
                     DropDownRadius = 8,
                     Placement = AntdUI.TAlignFrom.TR,
-                    Font = new Font("Microsoft YaHei UI", 9.5F),
+                    Font = _bodyFont,
                     AllowClear = false,
                     List = true,
                     ClickSwitchDropdown = true,
@@ -1024,7 +1048,7 @@ namespace XelLauncher
             UpdateTopTabState(0);
         }
 
-        private void LayoutTopTabs()
+        private void LayoutTopTabs(bool animate = false)
         {
             if (_tabBar == null) return;
 
@@ -1042,7 +1066,7 @@ namespace XelLauncher
             LayoutTabButton(btnUpdate, x, y, updateWidth);
             x += btnUpdate.Width + D(22);
             LayoutTabButton(btnLog, x, y, logWidth);
-            PositionTabUnderline(animate: false);
+            PositionTabUnderline(animate);
         }
 
         private void StyleTabButton(AntdUI.Button button, string text, Color foreColor)
@@ -1058,7 +1082,7 @@ namespace XelLauncher
             button.BackActive = Color.Transparent;
             button.WaveSize = 0;
             button.TabStop = false;
-            button.Font = new Font("Microsoft YaHei UI", 10F, FontStyle.Regular);
+            button.Font = _tabFont;
             button.ForeColor = foreColor;
             button.GotFocus += (s, e) => panelRight.Focus();
             button.MouseUp += (s, e) => panelRight.Focus();
@@ -1077,10 +1101,10 @@ namespace XelLauncher
             btnSoftware.ForeColor = tab == 0 ? normalText : subtleText;
             btnUpdate.ForeColor = tab == 2 ? normalText : subtleText;
             btnLog.ForeColor = tab == 1 ? normalText : subtleText;
-            btnSoftware.Font = new Font("Microsoft YaHei UI", 9.5F, tab == 0 ? FontStyle.Bold : FontStyle.Regular);
-            btnUpdate.Font = new Font("Microsoft YaHei UI", 9.5F, tab == 2 ? FontStyle.Bold : FontStyle.Regular);
-            btnLog.Font = new Font("Microsoft YaHei UI", 9.5F, tab == 1 ? FontStyle.Bold : FontStyle.Regular);
-            PositionTabUnderline();
+            btnSoftware.Font = tab == 0 ? _activeTabFont : _tabFont;
+            btnUpdate.Font = tab == 2 ? _activeTabFont : _tabFont;
+            btnLog.Font = tab == 1 ? _activeTabFont : _tabFont;
+            LayoutTopTabs(animate: true);
         }
 
         private void PositionTabUnderline(bool animate = true)
@@ -1420,7 +1444,7 @@ namespace XelLauncher
             }
 
             var trackHeight = _logScrollBar.Height;
-            var thumbHeight = Math.Max(28, trackHeight * visibleLines / totalLines);
+            var thumbHeight = Math.Max(D(28), trackHeight * visibleLines / totalLines);
             var maxThumbTop = Math.Max(1, trackHeight - thumbHeight);
             var maxFirstVisible = Math.Max(1, totalLines - visibleLines);
             var thumbTop = Math.Min(maxThumbTop, Math.Max(0, firstVisible * maxThumbTop / maxFirstVisible));
@@ -1551,7 +1575,7 @@ namespace XelLauncher
             }
 
             var trackHeight = _updateChangelogScrollBar.Height;
-            var thumbHeight = Math.Max(28, trackHeight * visibleLines / totalLines);
+            var thumbHeight = Math.Max(D(28), trackHeight * visibleLines / totalLines);
             var maxThumbTop = Math.Max(1, trackHeight - thumbHeight);
             var maxFirstVisible = Math.Max(1, totalLines - visibleLines);
             var thumbTop = Math.Min(maxThumbTop, Math.Max(0, firstVisible * maxThumbTop / maxFirstVisible));
@@ -1718,6 +1742,7 @@ namespace XelLauncher
             var state = UpdateHelper.GetCachedState();
             if (state == null || string.IsNullOrWhiteSpace(state.LatestVersion))
             {
+                RenderUpdateChangelog(L("App.Update.ChangelogHint"));
                 SetUpdateHeaderTitle(L("App.Update.ModalTitle"));
                 _updateInfo = null;
                 _hasAvailableUpdate = false;
@@ -1821,7 +1846,7 @@ namespace XelLauncher
                 _updateHeaderTitle.Font,
                 Size.Empty,
                 TextFormatFlags.NoPadding).Width;
-            _updateHeaderTitle.Size = new Size(Math.Max(160, measuredWidth + 8), 30);
+            _updateHeaderTitle.Size = new Size(Math.Max(D(160), measuredWidth + D(8)), D(30));
             LayoutUpdateHeader();
         }
 
@@ -2112,10 +2137,10 @@ namespace XelLauncher
                 : markdown;
             content = ReleaseNotesHelper.SelectLocalizedMarkdown(content, IsEnglishUi);
 
-            using var bodyFont = new Font("Microsoft YaHei UI", 9.75F, FontStyle.Regular);
-            using var boldFont = new Font("Microsoft YaHei UI", 9.75F, FontStyle.Bold);
+            var bodyFont = _bodyFont;
+            using var boldFont = new Font(_bodyFont, FontStyle.Bold);
             using var headingFont = new Font("Microsoft YaHei UI", 12F, FontStyle.Bold);
-            using var linkFont = new Font("Microsoft YaHei UI", 9.75F, FontStyle.Underline);
+            using var linkFont = new Font(_bodyFont, FontStyle.Underline);
             using var dividerFont = new Font("Microsoft YaHei UI", 6F, FontStyle.Regular);
 
             _renderingUpdateChangelog = true;
@@ -2205,7 +2230,7 @@ namespace XelLauncher
         {
             if (txtChangelog.TextLength > 0 &&
                 !txtChangelog.Text.EndsWith(Environment.NewLine + Environment.NewLine, StringComparison.Ordinal))
-                AppendUpdateText(Environment.NewLine, txtChangelog.Font, txtChangelog.ForeColor);
+                AppendUpdateText(Environment.NewLine, _bodyFont, txtChangelog.ForeColor);
 
             AppendUpdateText(text + Environment.NewLine, headingFont, txtChangelog.ForeColor);
             AppendUpdateDivider(dividerFont);
@@ -2330,7 +2355,7 @@ namespace XelLauncher
 
             public void SetThumb(int top, int height)
             {
-                var clampedHeight = Math.Max(12, Math.Min(Height, height));
+                var clampedHeight = Math.Min(Height, Math.Max(LogicalToDeviceUnits(12), height));
                 var clampedTop = Math.Max(0, Math.Min(Math.Max(0, Height - clampedHeight), top));
                 if (_thumbTop == clampedTop && _thumbHeight == clampedHeight) return;
 
@@ -2344,11 +2369,13 @@ namespace XelLauncher
                 base.OnPaint(e);
                 e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
 
-                using (var trackPath = RoundedPanel.CreateRoundRectPath(new Rectangle(2, 0, 4, Height), 2))
+                int radius = LogicalToDeviceUnits(2);
+                int left = (Width - radius * 2) / 2;
+                using (var trackPath = RoundedPanel.CreateRoundRectPath(new Rectangle(left, 0, radius * 2, Height), radius))
                 using (var trackFill = new SolidBrush(_trackColor))
                     e.Graphics.FillPath(trackFill, trackPath);
 
-                using var thumbPath = RoundedPanel.CreateRoundRectPath(new Rectangle(2, _thumbTop, 4, _thumbHeight), 2);
+                using var thumbPath = RoundedPanel.CreateRoundRectPath(new Rectangle(left, _thumbTop, radius * 2, _thumbHeight), radius);
                 using var thumbFill = new SolidBrush(_thumbColor);
                 e.Graphics.FillPath(thumbFill, thumbPath);
             }
@@ -2406,7 +2433,7 @@ namespace XelLauncher
             {
                 base.OnPaint(e);
                 e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                using var path = CreateRoundRectPath(new Rectangle(1, 1, Width - 3, Height - 3), Radius);
+                using var path = CreateRoundRectPath(new Rectangle(1, 1, Width - 3, Height - 3), LogicalToDeviceUnits(Radius));
                 using var fill = new SolidBrush(FillColor);
                 using var pen = new Pen(BorderColor, 1F);
                 e.Graphics.FillPath(fill, path);

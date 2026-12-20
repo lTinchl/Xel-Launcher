@@ -9,6 +9,20 @@ namespace XelLauncher.Helpers
 {
     public static class DialogHelper
     {
+        internal static Size FitModalToWorkArea(Control owner, Size preferred, bool titled = true)
+        {
+            if (owner?.IsHandleCreated != true) return preferred;
+
+            // AntdUI scales the content itself. Budget for its title, padding and
+            // a small gutter around the border in logical units before hosting.
+            var area = Screen.GetWorkingArea(owner);
+            var chrome = titled ? new Size(48, 80) : Size.Empty;
+            const int gutter = 8;
+            return new Size(
+                Math.Clamp(area.Width * 96 / owner.DeviceDpi - chrome.Width - gutter, 1, preferred.Width),
+                Math.Clamp(area.Height * 96 / owner.DeviceDpi - chrome.Height - gutter, 1, preferred.Height));
+        }
+
         // ── 旧式 InjectIcon（仅对 SHBrowseForFolder 的 #32770 对话框有效，保留备用）──
         [DllImport("user32.dll")] static extern bool EnumThreadWindows(int dwThreadId, EnumWindowsProc lpfn, IntPtr lParam);
         [DllImport("user32.dll", CharSet = CharSet.Auto)] static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);

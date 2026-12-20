@@ -16,7 +16,7 @@ namespace XelLauncher.Forms
         public GameIconPickerForm(Overview overview)
         {
             _overview = overview;
-            Font = new Font("Microsoft YaHei UI", 9F);
+            Font = new Font("Microsoft YaHei UI", 10F);
             Size = new Size(360, 180);
             BackColor = Color.Transparent;
 
@@ -92,7 +92,7 @@ namespace XelLauncher.Forms
         {
             private readonly string _iconName;
             private readonly string _label;
-            private Bitmap _icon;
+            private readonly Bitmap _icon;
             private bool _hovered;
             private Color _bgNormal, _bgHover, _border, _fore, _accent;
 
@@ -101,7 +101,7 @@ namespace XelLauncher.Forms
                 _iconName = iconName;
                 _label = label;
                 DoubleBuffered = true;
-                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
                 _icon = LoadIcon(iconName);
                 _accent = accent;
                 UpdateTheme(AntdUI.Config.IsDark);
@@ -135,35 +135,44 @@ namespace XelLauncher.Forms
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
-                var rect = new Rectangle(1, 1, Width - 3, Height - 3);
-                int r = 10;
+                int inset = LogicalToDeviceUnits(1);
+                var rect = new Rectangle(inset, inset, Width - inset * 2 - 1, Height - inset * 2 - 1);
+                int r = LogicalToDeviceUnits(10);
 
                 using var bgBrush = new SolidBrush(_hovered ? _bgHover : _bgNormal);
                 using var path = RoundRect(rect, r);
                 g.FillPath(bgBrush, path);
 
                 var borderColor = _hovered ? _accent : _border;
-                using var pen = new Pen(borderColor, _hovered ? 2f : 1f);
+                using var pen = new Pen(borderColor, LogicalToDeviceUnits(_hovered ? 2 : 1));
                 g.DrawPath(pen, path);
 
                 if (_icon != null)
                 {
-                    int iconSize = 56;
+                    int iconSize = LogicalToDeviceUnits(56);
                     int ix = (Width - iconSize) / 2;
-                    int iy = 18;
+                    int iy = LogicalToDeviceUnits(12);
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
                     g.DrawImage(_icon, new Rectangle(ix, iy, iconSize, iconSize));
                 }
 
                 using var foreBrush = new SolidBrush(_fore);
-                var textRect = new Rectangle(4, Height - 36, Width - 8, 32);
-                var sf = new StringFormat
+                int padding = LogicalToDeviceUnits(4);
+                int top = LogicalToDeviceUnits(70);
+                var textRect = new Rectangle(padding, top, Width - padding * 2, Height - top - padding);
+                using var sf = new StringFormat
                 {
                     Alignment = StringAlignment.Center,
                     LineAlignment = StringAlignment.Center,
                     Trimming = StringTrimming.EllipsisCharacter,
                 };
-                using var font = new Font("Microsoft YaHei UI", 8.5F);
-                g.DrawString(_label, font, foreBrush, textRect, sf);
+                g.DrawString(_label, Font, foreBrush, textRect, sf);
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing) _icon?.Dispose();
+                base.Dispose(disposing);
             }
 
             private static GraphicsPath RoundRect(Rectangle r, int radius)
@@ -191,14 +200,10 @@ namespace XelLauncher.Forms
                         full = Path.Combine(AppContext.BaseDirectory, "Resources", file);
                     if (!File.Exists(full)) return null;
                     using var ico = new Icon(full, new Size(256, 256));
-                    var src = ico.ToBitmap();
-                    var dst = new Bitmap(56, 56);
-                    using var g = Graphics.FromImage(dst);
-                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                    g.DrawImage(src, 0, 0, 56, 56);
-                    return channel?.RoundIconCorners == true
-                        ? ApplyRoundedCorners(dst, 12)
-                        : dst;
+                    // Keep the source resolution until the drawer's actual DPI is known.
+                    if (channel?.RoundIconCorners != true) return ico.ToBitmap();
+                    using var src = ico.ToBitmap();
+                    return ApplyRoundedCorners(src, (int)Math.Round(src.Width * 12D / 56D));
                 }
                 catch { return null; }
             }

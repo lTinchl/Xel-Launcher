@@ -107,7 +107,6 @@ namespace XelLauncher.Forms
 
             _notesFrame.Controls.Add(_notes);
             _notesFrame.Controls.Add(_scrollBar);
-            LayoutScrollBar();
             Controls.Add(_notesFrame);
             Controls.Add(_okButton);
         }
@@ -117,7 +116,15 @@ namespace XelLauncher.Forms
             base.OnLoad(e);
             SyncHostBackground();
             AttachHostCloseGuard();
+            LayoutScrollBar();
             BeginInvoke(new Action(UpdateReadState));
+        }
+
+        protected override void OnDpiChangedAfterParent(EventArgs e)
+        {
+            base.OnDpiChangedAfterParent(e);
+            LayoutScrollBar();
+            UpdateReadState();
         }
 
         protected override void OnParentChanged(EventArgs e)
@@ -156,17 +163,19 @@ namespace XelLauncher.Forms
             _notes.BackColor = hostBack;
             if (_scrollBar != null)
                 _scrollBar.BackColor = hostBack;
-            ResetTextBackground(hostBack);
+            ApplyTextFormatting(hostBack);
             _notesFrame.Invalidate();
         }
 
-        private void ResetTextBackground(Color backColor)
+        private void ApplyTextFormatting(Color backColor)
         {
             if (_notes == null || _notes.IsDisposed || _notes.TextLength == 0) return;
 
             var selectionStart = _notes.SelectionStart;
             var selectionLength = _notes.SelectionLength;
             _notes.SelectAll();
+            // Paragraph indents are pixels, not part of AntdUI's control scaling.
+            _notes.SelectionIndent = _notes.SelectionRightIndent = _notes.LogicalToDeviceUnits(10);
             _notes.SelectionBackColor = backColor;
             _notes.Select(Math.Min(selectionStart, _notes.TextLength), Math.Min(selectionLength, _notes.TextLength - Math.Min(selectionStart, _notes.TextLength)));
             if (_notes.SelectionLength > 0)
@@ -218,10 +227,12 @@ namespace XelLauncher.Forms
 
         private void LayoutScrollBar()
         {
-            if (_scrollBar == null) return;
+            if (!IsHandleCreated || _scrollBar == null) return;
 
-            _scrollBar.Location = new Point(Math.Max(0, _notesFrame.ClientSize.Width - 18), 14);
-            _scrollBar.Size = new Size(8, Math.Max(24, _notesFrame.ClientSize.Height - 28));
+            var inset = LogicalToDeviceUnits(14);
+            _scrollBar.SetBounds(
+                Math.Max(0, _notesFrame.ClientSize.Width - LogicalToDeviceUnits(18)), inset,
+                LogicalToDeviceUnits(8), Math.Max(LogicalToDeviceUnits(24), _notesFrame.ClientSize.Height - 2 * inset));
             _scrollBar.BringToFront();
             UpdateScrollBar();
         }
@@ -236,7 +247,7 @@ namespace XelLauncher.Forms
             }
 
             var trackHeight = _scrollBar.Height;
-            var thumbHeight = Math.Max(18, trackHeight * visibleLines / totalLines);
+            var thumbHeight = Math.Max(LogicalToDeviceUnits(18), trackHeight * visibleLines / totalLines);
             var maxFirstLine = Math.Max(1, totalLines - visibleLines);
             var thumbTop = (trackHeight - thumbHeight) * Math.Min(firstVisibleLine, maxFirstLine) / maxFirstLine;
             _scrollBar.SetThumb(thumbTop, thumbHeight);
@@ -249,7 +260,8 @@ namespace XelLauncher.Forms
         {
             totalLines = (int)SendMessage(_notes.Handle, EmGetLineCount, IntPtr.Zero, IntPtr.Zero);
             firstVisibleLine = (int)SendMessage(_notes.Handle, EmGetFirstVisibleLine, IntPtr.Zero, IntPtr.Zero);
-            visibleLines = Math.Max(1, _notes.ClientSize.Height / Math.Max(1, _notes.Font.Height));
+            var lineHeight = (int)Math.Ceiling(_notes.Font.GetHeight(_notes.DeviceDpi));
+            visibleLines = Math.Max(1, _notes.ClientSize.Height / Math.Max(1, lineHeight));
             return totalLines > visibleLines;
         }
 
@@ -290,8 +302,6 @@ namespace XelLauncher.Forms
         private void RenderAnnouncement(string version)
         {
             _notes.Clear();
-            _notes.SelectionIndent = 10;
-            _notes.SelectionRightIndent = 10;
 
             AppendLine(StartupAnnouncementContent.GetVersionTitle(version), 18F, FontStyle.Bold, _normalText);
             AppendBlank();
@@ -396,7 +406,7 @@ namespace XelLauncher.Forms
             private readonly Color _trackColor;
             private readonly Color _thumbColor;
             private int _thumbTop;
-            private int _thumbHeight = 42;
+            private int _thumbHeight;
             private int _dragStartY;
             private int _dragStartTop;
 
@@ -418,7 +428,7 @@ namespace XelLauncher.Forms
 
             public void SetThumb(int top, int height)
             {
-                var clampedHeight = Math.Max(12, Math.Min(Height, height));
+                var clampedHeight = Math.Min(Height, height);
                 var clampedTop = Math.Max(0, Math.Min(Math.Max(0, Height - clampedHeight), top));
                 if (_thumbTop == clampedTop && _thumbHeight == clampedHeight) return;
 
@@ -432,11 +442,13 @@ namespace XelLauncher.Forms
                 base.OnPaint(e);
                 e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
 
-                using (var trackPath = RoundedPanel.CreateRoundRectPath(new Rectangle(2, 0, 4, Height), 2))
+                var width = LogicalToDeviceUnits(4);
+                var left = (Width - width) / 2;
+                using (var trackPath = RoundedPanel.CreateRoundRectPath(new Rectangle(left, 0, width, Height), width / 2))
                 using (var trackFill = new SolidBrush(_trackColor))
                     e.Graphics.FillPath(trackFill, trackPath);
 
-                using var thumbPath = RoundedPanel.CreateRoundRectPath(new Rectangle(2, _thumbTop, 4, _thumbHeight), 2);
+                using var thumbPath = RoundedPanel.CreateRoundRectPath(new Rectangle(left, _thumbTop, width, _thumbHeight), width / 2);
                 using var thumbFill = new SolidBrush(_thumbColor);
                 e.Graphics.FillPath(thumbFill, thumbPath);
             }
@@ -491,9 +503,11 @@ namespace XelLauncher.Forms
             {
                 base.OnPaint(e);
                 e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                using var path = CreateRoundRectPath(new Rectangle(1, 1, Width - 3, Height - 3), Radius);
+                var inset = LogicalToDeviceUnits(1);
+                var trim = LogicalToDeviceUnits(3);
+                using var path = CreateRoundRectPath(new Rectangle(inset, inset, Width - trim, Height - trim), LogicalToDeviceUnits(Radius));
                 using var fill = new SolidBrush(FillColor);
-                using var pen = new Pen(BorderColor, 1F);
+                using var pen = new Pen(BorderColor, DeviceDpi / 96F);
                 e.Graphics.FillPath(fill, path);
                 e.Graphics.DrawPath(pen, path);
             }
