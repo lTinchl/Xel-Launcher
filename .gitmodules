@@ -1,0 +1,3 @@
+[submodule "extern/Hi3Helper.Plugin.Hypergryph"]
+	path = extern/Hi3Helper.Plugin.Hypergryph
+	url = https://github.com/misaka10843/Hi3Helper.Plugin.Hypergryph.git
