@@ -59,33 +59,50 @@ namespace XelLauncher.Forms
             }));
         }
 
-        private AntdUI.Avatar CreateSubButton(System.Drawing.Icon icon, EventHandler clickHandler, string tip)
+        private const int ToolButtonSize = 42;
+
+        private static Bitmap TryLoadToolIcon(string path, int size)
         {
-            var bmp = new Bitmap(42, 42);
-            using (var g = Graphics.FromImage(bmp))
+            try
             {
-                g.Clear(Color.Transparent);
-                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-                g.DrawImage(icon.ToBitmap(), 5, 5, 32, 32);
+                using var icon = Icon.ExtractIcon(path, 0, size);
+                return icon?.ToBitmap();
             }
-            return CreateSubButton(bmp, clickHandler, tip);
+            catch { return null; }
         }
 
-        private AntdUI.Avatar CreateSubButton(Image image, EventHandler clickHandler, string tip)
+        private AntdUI.Avatar CreateSubButton(string iconName, EventHandler clickHandler, string tip)
+        {
+            // Extract the large PNG frame rather than enlarging the default 32/48px resource icon.
+            var file = Path.Combine(AppContext.BaseDirectory, "Resources", "Icon", iconName + ".ico");
+            var source = TryLoadToolIcon(file, 256) ?? ((Icon)Properties.Resources.ResourceManager.GetObject(iconName)).ToBitmap();
+            var btn = CreateSubButton(size => CreatePaddedToolImage(source, size), clickHandler, tip);
+            btn.Disposed += (s, e) => source.Dispose();
+            return btn;
+        }
+
+        private AntdUI.Avatar CreateSubButton(Func<int, Bitmap> createImage, EventHandler clickHandler, string tip)
         {
             var btn = new AntdUI.Avatar
             {
-                Image = image,
                 ImageFit = AntdUI.TFit.Cover,
                 BackColor = Color.Transparent,
                 BorderWidth = 0,
-                Size = new Size(42, 42),
-                Radius = 21,
+                Radius = ToolButtonSize / 2,
                 Round = true,
                 Cursor = Cursors.Hand,
                 Visible = true,
             };
+            // Render at the final pixel size from the original asset, never from a previous thumbnail.
+            btn.SizeChanged += (s, e) =>
+            {
+                if (btn.Width != LogicalToDeviceUnits(ToolButtonSize) || btn.Image?.Width == btn.Width) return;
+                var previous = btn.Image;
+                btn.Image = createImage(btn.Width);
+                previous?.Dispose();
+            };
+            btn.Size = LogicalToDeviceUnits(new Size(ToolButtonSize, ToolButtonSize));
+            btn.Disposed += (s, e) => btn.Image?.Dispose();
             btn.MouseUp += (s, e) =>
             {
                 if (e.Button == MouseButtons.Left)
@@ -97,8 +114,8 @@ namespace XelLauncher.Forms
 
         private AntdUI.Avatar CreateCustomToolButton(CustomToolLink link)
         {
-            var image = LoadCustomToolImage(link.IconPath) ?? CreateCustomToolImage(link.Name);
-            var btn = CreateSubButton(image, (s, e) => BrowserLauncher.Open(link.Url), link.Name);
+            var btn = CreateSubButton(size => LoadCustomToolImage(link.IconPath, size) ?? CreateCustomToolImage(link.Name, size),
+                (s, e) => BrowserLauncher.Open(link.Url), link.Name);
             btn.Tag = link;
             btn.MouseUp += (s, e) =>
             {
@@ -111,37 +128,39 @@ namespace XelLauncher.Forms
         private void AddBuiltInToolButtons()
         {
             _subBtns.Add(CreateSubButton(
-                LoadPaddedToolImage("Skland.png"),
+                size => LoadPaddedToolImage("Skland.png", size),
                 btnSignHub_Click,
                 Localizer.GetRequiredString("App.Game.Sign")));
 
             var channel = GameChannelCatalog.Get(_game.IconName);
             if (channel?.Family == GameFamily.Arknights)
             {
-                _subBtns.Add(CreateSubButton(Properties.Resources.Arknights_Toolbox, btnArkntools_Click, "Arkntools"));
-                _subBtns.Add(CreateSubButton(Properties.Resources.PRTS_WIKI, btnPrtsWiki_Click, "PRTS Wiki"));
-                _subBtns.Add(CreateSubButton(Properties.Resources.Arknights_Yituliu, btnYituliu_Click, "一图流"));
+                _subBtns.Add(CreateSubButton(nameof(Properties.Resources.Arknights_Toolbox), btnArkntools_Click, "Arkntools"));
+                _subBtns.Add(CreateSubButton(nameof(Properties.Resources.PRTS_WIKI), btnPrtsWiki_Click, "PRTS Wiki"));
+                _subBtns.Add(CreateSubButton(nameof(Properties.Resources.Arknights_Yituliu), btnYituliu_Click, "一图流"));
             }
             else if (_game.IconName is "GlobalEndfield" or "PlayEndfield" or "SteamEndfield")
             {
-                _subBtns.Add(CreateSubButton(Properties.Resources.endfieldtools, btnEndfieldtools_Click, "Endfield Tools"));
+                _subBtns.Add(CreateSubButton(nameof(Properties.Resources.endfieldtools), btnEndfieldtools_Click, "Endfield Tools"));
             }
             else if (channel?.Family == GameFamily.Endfield)
             {
-                _subBtns.Add(CreateSubButton(Properties.Resources.End_Yituliu, btnEndYituliu_Click, "终末地一图流"));
-                _subBtns.Add(CreateSubButton(Properties.Resources.warfarin, btnWarfarin_Click, "Warfarin Wiki"));
+                _subBtns.Add(CreateSubButton(nameof(Properties.Resources.End_Yituliu), btnEndYituliu_Click, "终末地一图流"));
+                _subBtns.Add(CreateSubButton(nameof(Properties.Resources.warfarin), btnWarfarin_Click, "Warfarin Wiki"));
             }
         }
 
         private AntdUI.Avatar CreateAddCustomToolButton()
         {
-            return CreateSubButton(CreatePlusToolImage(), (s, e) => ShowAddCustomToolDialog(), Localizer.GetRequiredString("App.Game.CustomToolAdd"));
+            return CreateSubButton(CreatePlusToolImage, (s, e) => ShowAddCustomToolDialog(), Localizer.GetRequiredString("App.Game.CustomToolAdd"));
         }
 
-        private static Bitmap CreatePlusToolImage()
+        private static Bitmap CreatePlusToolImage(int size)
         {
-            var bmp = new Bitmap(42, 42);
+            var bmp = new Bitmap(size, size);
             using var g = Graphics.FromImage(bmp);
+            float scale = size / (float)ToolButtonSize;
+            g.ScaleTransform(scale, scale);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.Clear(Color.Transparent);
             using var bg = new SolidBrush(Color.FromArgb(214, 82, 96, 118));
@@ -152,10 +171,13 @@ namespace XelLauncher.Forms
             return bmp;
         }
 
-        private static Bitmap CreateCustomToolImage(string name)
+        private static Bitmap CreateCustomToolImage(string name, int size)
         {
-            var bmp = new Bitmap(42, 42);
+            var bmp = new Bitmap(size, size);
+            bmp.SetResolution(96F, 96F);
             using var g = Graphics.FromImage(bmp);
+            float scale = size / (float)ToolButtonSize;
+            g.ScaleTransform(scale, scale);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
             g.Clear(Color.Transparent);
@@ -171,14 +193,16 @@ namespace XelLauncher.Forms
             return bmp;
         }
 
-        private static Bitmap LoadCustomToolImage(string iconPath)
+        private static Bitmap LoadCustomToolImage(string iconPath, int size)
         {
             if (string.IsNullOrWhiteSpace(iconPath) || !File.Exists(iconPath)) return null;
 
             try
             {
-                using var src = Image.FromFile(iconPath);
-                return CreateCircularImage(src, 42);
+                var icon = string.Equals(Path.GetExtension(iconPath), ".ico", StringComparison.OrdinalIgnoreCase)
+                    ? TryLoadToolIcon(iconPath, size) : null;
+                using var src = icon ?? Image.FromFile(iconPath);
+                return CreateCircularImage(src, size);
             }
             catch
             {
@@ -195,7 +219,8 @@ namespace XelLauncher.Forms
             g.Clear(Color.Transparent);
 
             using var path = new GraphicsPath();
-            path.AddEllipse(1, 1, size - 2, size - 2);
+            float inset = size / (float)ToolButtonSize;
+            path.AddEllipse(inset, inset, size - 2 * inset, size - 2 * inset);
             g.SetClip(path);
 
             var scale = Math.Max(size / (float)src.Width, size / (float)src.Height);
@@ -243,11 +268,8 @@ namespace XelLauncher.Forms
         {
             if (_subBtns.Count == 0 || _coverPictureBox == null) return;
 
-            int item = 42;
-            int pad = 8;
             _toolSidebar = new AntdUI.Panel
             {
-                Size = new Size(56, pad * 2 + _subBtns.Count * item),
                 Radius = 24,
                 Shadow = 0,
                 ShadowOpacity = 0F,
@@ -255,22 +277,22 @@ namespace XelLauncher.Forms
                 Back = Color.FromArgb(188, 34, 37, 43),
                 BorderWidth = 1F,
                 BorderColor = Color.FromArgb(34, 255, 255, 255),
-                Anchor = AnchorStyles.None,
             };
 
-            for (int i = 0; i < _subBtns.Count; i++)
-            {
-                var btn = _subBtns[i];
-                btn.Visible = true;
-                btn.Size = new Size(42, 42);
-                btn.Radius = 21;
-                btn.Round = true;
-                btn.BackColor = Color.Transparent;
-                btn.Location = new Point(7, pad + i * item);
-                _toolSidebar.Controls.Add(btn);
-            }
-
             _coverPictureBox.Controls.Add(_toolSidebar);
+            RebuildToolSidebar();
+            _coverPictureBox.SizeChanged += (s, e) => PositionToolSidebar();
+            DpiChangedAfterParent += (s, e) => BeginInvoke(() =>
+            {
+                if (IsDisposed || !IsHandleCreated) return;
+                PositionToolSidebar();
+                PositionNoticePanel();
+                if (_switchAnimationActive)
+                {
+                    CaptureSwitchAnimationHome();
+                    ApplySwitchAnimationOffset(_switchAnimationProgress);
+                }
+            });
             ApplyToolSidebarVisibility(ConfigHelper.Load().HideToolSidebar);
             _toolSidebar.BringToFront();
         }
@@ -279,21 +301,8 @@ namespace XelLauncher.Forms
         {
             if (_toolSidebar == null) return;
 
-            int item = 42;
-            int pad = 8;
-            _toolSidebar.Size = new Size(56, pad * 2 + _subBtns.Count * item);
             _toolSidebar.Controls.Clear();
-            for (int i = 0; i < _subBtns.Count; i++)
-            {
-                var btn = _subBtns[i];
-                btn.Visible = true;
-                btn.Size = new Size(42, 42);
-                btn.Radius = 21;
-                btn.Round = true;
-                btn.BackColor = Color.Transparent;
-                btn.Location = new Point(7, pad + i * item);
-                _toolSidebar.Controls.Add(btn);
-            }
+            _toolSidebar.Controls.AddRange(_subBtns.ToArray());
             PositionToolSidebar();
         }
 
@@ -353,15 +362,24 @@ namespace XelLauncher.Forms
                 Size = new Size(336, 20),
                 Font = fieldLabelFont,
             };
-            var iconPreview = new AntdUI.Avatar
+            using var iconPreview = new AntdUI.Avatar
             {
                 Location = new Point(0, 176),
                 Size = new Size(56, 56),
-                Image = CreatePlusToolImage(),
+                Image = CreatePlusToolImage(LogicalToDeviceUnits(56)),
                 ImageFit = AntdUI.TFit.Cover,
                 Radius = 10,
                 BorderWidth = 0,
                 Cursor = Cursors.Hand,
+            };
+            iconPreview.Disposed += (s, e) => iconPreview.Image?.Dispose();
+            iconPreview.SizeChanged += (s, e) =>
+            {
+                int size = iconPreview.Width;
+                if (size <= 0 || iconPreview.Image?.Width == size) return;
+                var previous = iconPreview.Image;
+                iconPreview.Image = LoadCustomToolImage(selectedIconPath, size) ?? CreatePlusToolImage(size);
+                previous?.Dispose();
             };
             var chooseIcon = new AntdUI.Button
             {
@@ -394,7 +412,7 @@ namespace XelLauncher.Forms
                 };
                 if (dlg.ShowDialog(FindForm()) != DialogResult.OK) return;
 
-                var preview = LoadCustomToolImage(dlg.FileName);
+                var preview = LoadCustomToolImage(dlg.FileName, iconPreview.Width);
                 if (preview == null)
                 {
                     AntdUI.Message.error(_overview, Localizer.GetRequiredString("App.Game.CustomToolIconInvalid"));
@@ -488,6 +506,11 @@ namespace XelLauncher.Forms
 
         private void RebuildCustomToolButtons()
         {
+            foreach (var btn in _subBtns)
+            {
+                _leftTooltip?.SetTip(btn, null);
+                btn.Dispose();
+            }
             _subBtns.Clear();
             AddBuiltInToolButtons();
             LoadCustomToolButtons();
@@ -533,6 +556,13 @@ namespace XelLauncher.Forms
         {
             if (_toolSidebar == null || _coverPictureBox == null) return;
 
+            int item = LogicalToDeviceUnits(ToolButtonSize);
+            int pad = LogicalToDeviceUnits(8);
+            int width = LogicalToDeviceUnits(56);
+            _toolSidebar.Size = new Size(width, pad * 2 + _subBtns.Count * item);
+            for (int i = 0; i < _subBtns.Count; i++)
+                _subBtns[i].SetBounds((width - item) / 2, pad + i * item, item, item);
+
             _toolSidebarHome = GetToolSidebarHome();
             if (_switchAnimationActive) return;
 
@@ -546,8 +576,8 @@ namespace XelLauncher.Forms
             if (_toolSidebar == null || _coverPictureBox == null) return Point.Empty;
 
             int availableHeight = Math.Max(1, _coverPictureBox.Height);
-            int x = _coverPictureBox.Width - _toolSidebar.Width - 22;
-            int y = Math.Max(76, (availableHeight - _toolSidebar.Height) / 2);
+            int x = _coverPictureBox.Width - _toolSidebar.Width - LogicalToDeviceUnits(22);
+            int y = Math.Max(LogicalToDeviceUnits(76), (availableHeight - _toolSidebar.Height) / 2);
             return new Point(Math.Max(0, x), Math.Max(0, y));
         }
 
@@ -666,7 +696,7 @@ namespace XelLauncher.Forms
             }
         }
 
-        private static Image LoadPaddedToolImage(string fileName)
+        private static Bitmap LoadPaddedToolImage(string fileName, int size)
         {
             try
             {
@@ -674,27 +704,26 @@ namespace XelLauncher.Forms
                 if (!File.Exists(path)) return null;
 
                 using var source = Image.FromFile(path);
-                var bitmap = new Bitmap(42, 42, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-                using var graphics = Graphics.FromImage(bitmap);
-                graphics.Clear(Color.Transparent);
-                graphics.CompositingQuality = CompositingQuality.HighQuality;
-                graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                graphics.SmoothingMode = SmoothingMode.AntiAlias;
-
-                const int contentSize = 32;
-                var scale = Math.Min(contentSize / (float)source.Width, contentSize / (float)source.Height);
-                var width = source.Width * scale;
-                var height = source.Height * scale;
-                var x = (bitmap.Width - width) / 2F;
-                var y = (bitmap.Height - height) / 2F;
-                graphics.DrawImage(source, x, y, width, height);
-                return bitmap;
+                return CreatePaddedToolImage(source, size);
             }
             catch
             {
                 return null;
             }
+        }
+
+        private static Bitmap CreatePaddedToolImage(Image source, int size)
+        {
+            var bitmap = new Bitmap(size, size);
+            using var graphics = Graphics.FromImage(bitmap);
+            graphics.CompositingQuality = CompositingQuality.HighQuality;
+            graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            float scale = size * 32F / ToolButtonSize / Math.Max(source.Width, source.Height);
+            float width = source.Width * scale;
+            float height = source.Height * scale;
+            graphics.DrawImage(source, (size - width) / 2F, (size - height) / 2F, width, height);
+            return bitmap;
         }
 
         private static string FindResourceFile(string fileName)
@@ -880,8 +909,8 @@ namespace XelLauncher.Forms
 
         private void ApplySwitchAnimationOffset(float progress)
         {
-            int verticalOffset = (int)Math.Round(Math.Max(180, Height / 4F) * progress);
-            int horizontalOffset = (int)Math.Round(Math.Max(120, Width / 5F) * progress);
+            int verticalOffset = (int)Math.Round(Math.Max(LogicalToDeviceUnits(180), Height / 4F) * progress);
+            int horizontalOffset = (int)Math.Round(Math.Max(LogicalToDeviceUnits(120), Width / 5F) * progress);
 
             if (panelLaunch != null)
             {
@@ -910,11 +939,12 @@ namespace XelLauncher.Forms
         private void PositionSubButtons()
         {
             if (_subBtns.Count == 0) return;
-            int x = btnArknightsWiki.Right + 4;
+            int gap = LogicalToDeviceUnits(4);
+            int x = btnArknightsWiki.Right + gap;
             int btnH = _subBtns[0].Height;
             int cy = btnArknightsWiki.Top + (btnArknightsWiki.Height - btnH) / 2;
             for (int i = 0; i < _subBtns.Count; i++)
-                _subBtns[i].Location = new Point(x + i * (btnH + 4), cy);
+                _subBtns[i].Location = new Point(x + i * (btnH + gap), cy);
         }
         // Toggle the child buttons from the plus button.
         private void btnArknightsWiki_Click(object sender, EventArgs e)
@@ -939,7 +969,8 @@ namespace XelLauncher.Forms
         // Position the floating wiki button.
         private void PositionAddBtnInBar(System.Windows.Forms.Panel bar)
         {
-            btnArknightsWiki.Location = new Point(16, (bar.Height - btnArknightsWiki.Height) / 2);
+            int size = LogicalToDeviceUnits(52);
+            btnArknightsWiki.SetBounds(LogicalToDeviceUnits(16), (bar.Height - size) / 2, size, size);
         }
     }
 }

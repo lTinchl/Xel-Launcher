@@ -24,15 +24,6 @@ namespace XelLauncher.Forms
         private Action _applyResponsiveLayout;
         private bool _suppressPathAutoSave;
 
-        private Size LogicalSize(int width, int height) => new Size(width, LogicalPixels(height));
-
-        private int LogicalPixels(int value)
-        {
-            using var g = CreateGraphics();
-            var scale = Math.Max(1F, g.DpiY / 96F);
-            return Math.Max(1, (int)Math.Round(value / scale));
-        }
-
         public GameSettingForm(GameEntry game, Overview overview, Action onAccountSwitchChanged = null, Action onPathChanged = null, GamePage gamePage = null)
         {
             _game = game;
@@ -45,11 +36,9 @@ namespace XelLauncher.Forms
             bool linkedGroupActive = LinkedClientPolicy.IsSharedClient(
                 game.IconName, currentPath);
 
-            Font = new Font("Microsoft YaHei UI", 9F);
+            Font = new Font("Microsoft YaHei UI", 10.5F);
             var surfaceBack = AntdUI.Config.IsDark ? AppTheme.DarkBackground : Color.White;
             BackColor = surfaceBack;
-            Size = LogicalSize(380, 520);
-            MinimumSize = LogicalSize(340, 320);
             AutoScroll = false;
 
             // ── 游戏安装路径 标题 ──
@@ -58,7 +47,6 @@ namespace XelLauncher.Forms
                 Text = Localizer.GetRequiredString("App.GameSetting.InstallPath"),
                 Location = new Point(20, 94),
                 Size = new Size(320, 24),
-                Font = new Font("Microsoft YaHei UI", 9F),
             };
 
             // ── 安装路径输入框 ──
@@ -82,7 +70,7 @@ namespace XelLauncher.Forms
             };
 
             // ── 更改路径 ──
-            var btnBrowse = _btnBrowse = new AntdUI.Button
+            var btnBrowse = _btnBrowse = new GameLaunchButton
             {
                 Text = Localizer.GetRequiredString("App.GameSetting.ChangePath"),
                 IconSvg = "FolderOpenOutlined",
@@ -96,7 +84,7 @@ namespace XelLauncher.Forms
             btnBrowse.Click += (s, e) => BrowsePath();
 
             // ── 打开文件目录 ──
-            var btnOpenDir = new AntdUI.Button
+            var btnOpenDir = new GameLaunchButton
             {
                 Text = Localizer.GetRequiredString("App.GameSetting.OpenDir"),
                 IconSvg = "FolderOutlined",
@@ -120,7 +108,7 @@ namespace XelLauncher.Forms
 
             if (game.IconName == "BiliArknights")
             {
-                var btnCreateLinked = _btnCreateLinked = new AntdUI.Button
+                var btnCreateLinked = _btnCreateLinked = new GameLaunchButton
                 {
                     Text = Localizer.GetRequiredString("App.LinkedClient.CreateBili"),
                     IconSvg = "LinkOutlined",
@@ -140,7 +128,7 @@ namespace XelLauncher.Forms
                     CreateLinkedBilibiliClient();
                 Controls.Add(btnCreateLinked);
 
-                var btnDetachLinked = _btnDetachLinked = new AntdUI.Button
+                var btnDetachLinked = _btnDetachLinked = new GameLaunchButton
                 {
                     Text = Localizer.GetRequiredString("App.LinkedClient.Detach"),
                     IconSvg = "DisconnectOutlined",
@@ -156,7 +144,7 @@ namespace XelLauncher.Forms
                     DetachLinkedBilibiliClient();
                 Controls.Add(btnDetachLinked);
 
-                var btnReplaceOfficial = _btnReplaceLegacy = new AntdUI.Button
+                var btnReplaceOfficial = _btnReplaceLegacy = new GameLaunchButton
                 {
                     Text = Localizer.GetRequiredString("App.GameSetting.ReplaceBili"),
                     IconSvg = "CopyOutlined",
@@ -224,7 +212,6 @@ namespace XelLauncher.Forms
                     Ghost = true,
                 };
                 // Website button hidden.
-                Size = LogicalSize(360, 386);
             }
             else if (game.IconName == "Endfield")
             {
@@ -237,7 +224,7 @@ namespace XelLauncher.Forms
                 };
                 // Website button hidden.
 
-                var btnSync = new AntdUI.Button
+                var btnSync = new GameLaunchButton
                 {
                     Text = Localizer.GetRequiredString("App.GameSetting.SyncToAll"),
                     IconSvg = "CopyOutlined",
@@ -265,11 +252,10 @@ namespace XelLauncher.Forms
                     AntdUI.Message.success(_overview, Localizer.GetRequiredString("App.GameSetting.SyncSuccessAll"));
                 };
                 Controls.Add(btnSync);
-                Size = LogicalSize(360, 386);
             }
             else if (game.IconName == "BiliEndfield")
             {
-                var btnReplace = new AntdUI.Button
+                var btnReplace = new GameLaunchButton
                 {
                     Text = Localizer.GetRequiredString("App.GameSetting.ReplaceBili"),
                     IconSvg = "CopyOutlined",
@@ -323,7 +309,7 @@ namespace XelLauncher.Forms
             }
             else if (game.IconName == "GlobalEndfield")
             {
-                var btnReplace = new AntdUI.Button
+                var btnReplace = new GameLaunchButton
                 {
                     Text = Localizer.GetRequiredString("App.GameSetting.ReplaceGlobal"),
                     IconSvg = "CopyOutlined",
@@ -378,7 +364,7 @@ namespace XelLauncher.Forms
             else if (game.IconName is "PlayEndfield" or "SteamEndfield")
             {
                 bool isSteam = game.IconName == "SteamEndfield";
-                var btnReplace = new AntdUI.Button
+                var btnReplace = new GameLaunchButton
                 {
                     Text = Localizer.GetRequiredString(isSteam
                         ? "App.GameSetting.ReplaceSteam"
@@ -452,7 +438,6 @@ namespace XelLauncher.Forms
                     Text = Localizer.GetRequiredString("App.GameSetting.SessionToken"),
                     Location = new Point(20, 330),
                     Size = new Size(320, 24),
-                    Font = new Font("Microsoft YaHei UI", 9F),
                 };
 
                 // ── Token 输入框 ──
@@ -557,7 +542,7 @@ namespace XelLauncher.Forms
             }
             else
             {
-                var btnSync = new AntdUI.Button
+                var btnSync = new GameLaunchButton
                 {
                     Text = Localizer.GetRequiredString("App.GameSetting.SyncToBili"),
                     IconSvg = "CopyOutlined",
@@ -591,8 +576,10 @@ namespace XelLauncher.Forms
                     }
                 };
                 Controls.Add(btnSync);
-                Size = LogicalSize(360, 386);
             }
+
+            var channelActions = Controls.OfType<AntdUI.Button>()
+                .Where(button => button != btnAutoToken).ToArray();
 
             // ── 读取持久化的 Switch 状态 ──
             var cfgNow = ConfigHelper.Load();
@@ -601,15 +588,15 @@ namespace XelLauncher.Forms
             bool accountSwitchEnabled = entryNow?.AccountSwitchEnabled ?? false;
             bool launchArgsEnabled = entryNow?.CustomLaunchArgsEnabled ?? false;
 
-            var divider2 = new AntdUI.Divider
+            // AntdUI's divider measures its text too tightly for some CJK glyphs.
+            // Keep the title and rule separate so the label can include font overhang.
+            static (AntdUI.Label, AntdUI.Divider) CreateSwitchHeading(string key)
             {
-                Location = new Point(20, 630),
-                Size = new Size(264, 20),
-                Thickness = 1F,
-                Text = Localizer.GetRequiredString("App.GameSetting.CustomSync"),
-                Orientation = AntdUI.TOrientation.Left,
-                OrientationMargin = 0
-            };
+                var title = new AntdUI.Label { Text = Localizer.GetRequiredString(key), TextMultiLine = false };
+                return (title, new AntdUI.Divider { Thickness = 1F });
+            }
+
+            var (lblSync, divider2) = CreateSwitchHeading("App.GameSetting.CustomSync");
 
             var swExtra = new AntdUI.Switch
             {
@@ -648,24 +635,15 @@ namespace XelLauncher.Forms
                 }
             };
 
-            Size = LogicalSize(380, syncEnabled ? 560 : 520);
-
             // ── 启用账号切换 ──
             bool showAccountSwitch =
                 GameChannelCatalog.Get(game.IconName)?.SupportsAccountSwitch == true;
+            AntdUI.Label lblAccount = null;
             AntdUI.Divider divider3 = null;
             AntdUI.Switch swacmg = null;
             if (showAccountSwitch)
             {
-                divider3 = new AntdUI.Divider
-                {
-                    Location = new Point(20, 530),
-                    Size = new Size(264, 20),
-                    Thickness = 1F,
-                    Text = Localizer.GetRequiredString("App.GameSetting.AccountSwitch"),
-                    Orientation = AntdUI.TOrientation.Left,
-                    OrientationMargin = 0
-                };
+                (lblAccount, divider3) = CreateSwitchHeading("App.GameSetting.AccountSwitch");
 
                 swacmg = new AntdUI.Switch
                 {
@@ -687,15 +665,7 @@ namespace XelLauncher.Forms
             }
 
             // ── 自定义启动参数 ──
-            var dividerArgs = new AntdUI.Divider
-            {
-                Location = new Point(20, 560),
-                Size = new Size(270, 20),
-                Thickness = 1F,
-                Text = Localizer.GetRequiredString("App.GameSetting.CustomLaunchArgs"),
-                Orientation = AntdUI.TOrientation.Left,
-                OrientationMargin = 0
-            };
+            var (lblArgs, dividerArgs) = CreateSwitchHeading("App.GameSetting.CustomLaunchArgs");
 
             var swArgs = new AntdUI.Switch
             {
@@ -737,12 +707,15 @@ namespace XelLauncher.Forms
 
             if (showAccountSwitch)
             {
+                Controls.Add(lblAccount);
                 Controls.Add(divider3);
                 Controls.Add(swacmg);
             }
+            Controls.Add(lblArgs);
             Controls.Add(dividerArgs);
             Controls.Add(swArgs);
             Controls.Add(inputArgs);
+            Controls.Add(lblSync);
             Controls.Add(divider2);
             Controls.Add(swExtra);
             Controls.Add(btnManage);
@@ -750,14 +723,19 @@ namespace XelLauncher.Forms
             Controls.Add(_inputPath);
             Controls.Add(btnBrowse);
             Controls.Add(btnOpenDir);
-            Size = GetInitialDrawerSize();
-            MinimumSize = new Size(Math.Min(320, Size.Width), Math.Min(300, Size.Height));
+
+            // AntdUI scales the logical width and docks the content to the drawer host.
+            int drawerWidth = 380;
+            if (overview?.ClientSize.Width > 0)
+            {
+                int ownerWidth = (int)(overview.ClientSize.Width * 96D / overview.DeviceDpi);
+                drawerWidth = Math.Clamp(ownerWidth - 48, 300, drawerWidth);
+            }
+            Size = new Size(drawerWidth, syncEnabled ? 560 : 520);
 
             var contentPanel = new System.Windows.Forms.Panel
             {
-                Location = Point.Empty,
-                Size = new Size(Width, Height),
-                Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+                Dock = DockStyle.Fill,
                 AutoScroll = true,
                 BackColor = surfaceBack,
                 TabStop = false,
@@ -775,219 +753,104 @@ namespace XelLauncher.Forms
             ApplyGameAccentTheme();
 
             swExtra.CheckedChanged += (s, e) => ApplyResponsiveLayout();
-            Resize += (s, e) => ApplyResponsiveLayout();
-            HandleCreated += (s, e) =>
+            ClientSizeChanged += (s, e) => ApplyResponsiveLayout();
+            DpiChangedAfterParent += (s, e) => ApplyResponsiveLayout();
+            VisibleChanged += (s, e) => ApplyResponsiveLayout();
+            Load += (s, e) =>
             {
-                FitToDrawerHost();
                 ApplyResponsiveLayout();
                 ResetPathDisplay();
             };
-            Control drawerHost = null;
-            EventHandler drawerHostResize = (s, e) =>
-            {
-                FitToDrawerHost();
-                ApplyResponsiveLayout();
-            };
-            ParentChanged += (s, e) =>
-            {
-                if (drawerHost != null)
-                    drawerHost.Resize -= drawerHostResize;
-
-                drawerHost = Parent;
-                if (drawerHost != null)
-                    drawerHost.Resize += drawerHostResize;
-
-                FitToDrawerHost();
-                ApplyResponsiveLayout();
-            };
-            Disposed += (s, e) =>
-            {
-                if (drawerHost != null)
-                    drawerHost.Resize -= drawerHostResize;
-
-                _applyResponsiveLayout = null;
-            };
-            VisibleChanged += (s, e) =>
-            {
-                if (!Visible) return;
-
-                FitToDrawerHost();
-                ApplyResponsiveLayout();
-            };
             _applyResponsiveLayout = ApplyResponsiveLayout;
-            ApplyResponsiveLayout();
-
-            void FitToDrawerHost()
-            {
-                if (IsDisposed || Parent == null) return;
-
-                int hostHeight = Parent.ClientSize.Height;
-                if (hostHeight > 0 && Height != hostHeight)
-                    Height = hostHeight;
-            }
 
             void ApplyResponsiveLayout()
             {
-                if (IsDisposed) return;
+                if (!IsHandleCreated || Parent == null || !Visible || Disposing || IsDisposed) return;
 
-                int gapTiny = Math.Max(6, lblPathSection.Font.Height / 3);
-                int gapSmall = Math.Max(10, lblPathSection.Font.Height / 2);
-                int gapMedium = Math.Max(14, lblPathSection.Font.Height * 2 / 3);
-                int inputHeight = Math.Max(36, _inputPath.Font.Height + gapSmall * 2);
-                int buttonHeight = Math.Max(36, btnBrowse.Font.Height + gapSmall * 2);
-
-                int reservedScrollWidth = game.IconName == "PlayEndfield" ? 0 : SystemInformation.VerticalScrollBarWidth + 24;
-                int viewportWidth = Math.Max(0, contentPanel.ClientSize.Width - reservedScrollWidth);
-                int sidePadding = viewportWidth >= 420 ? 32 : 24;
-                int contentWidth = Math.Min(560, Math.Max(260, viewportWidth - sidePadding * 2));
-                int margin = Math.Max(sidePadding, (viewportWidth - contentWidth) / 2);
-                int switchX = margin + contentWidth - 36;
-                int contentRight = margin + contentWidth;
-
-                lblPathSection.Left = margin;
-                lblPathSection.Top = gapMedium;
-                lblPathSection.Width = contentWidth;
-                _inputPath.Left = margin;
-                _inputPath.Top = lblPathSection.Bottom + gapSmall;
-                _inputPath.Width = contentWidth;
-                _inputPath.Height = inputHeight;
-                btnBrowse.Left = margin;
-                btnBrowse.Top = _inputPath.Bottom + gapSmall;
-                btnBrowse.Width = contentWidth;
-                btnBrowse.Height = buttonHeight;
-                btnOpenDir.Left = margin;
-                btnOpenDir.Top = btnBrowse.Bottom + gapSmall;
-                btnOpenDir.Width = contentWidth;
-                btnOpenDir.Height = buttonHeight;
-
-                Control[] lowerControls = showAccountSwitch
-                    ? new Control[] { divider3, swacmg, dividerArgs, swArgs, inputArgs, divider2, swExtra, btnManage }
-                    : new Control[] { dividerArgs, swArgs, inputArgs, divider2, swExtra, btnManage };
-
-                int actionTop = btnOpenDir.Bottom + gapSmall;
-                foreach (Control control in contentPanel.Controls)
-                {
-                    if (control == lblPathSection ||
-                        control == _inputPath ||
-                        control == btnBrowse ||
-                        control == btnOpenDir ||
-                        control == dividerToken ||
-                        control == lblToken ||
-                        control == inputToken ||
-                        control == btnAutoToken ||
-                        Array.IndexOf(lowerControls, control) >= 0)
-                    {
-                        continue;
-                    }
-
-                    if (!control.Visible) continue;
-
-                    if (control is AntdUI.Button button && control.Width > 80)
-                    {
-                        control.Left = margin;
-                        control.Top = actionTop;
-                        control.Width = contentWidth;
-                        control.Height = buttonHeight;
-                        button.TextAlign = ContentAlignment.MiddleCenter;
-                        actionTop = control.Bottom + gapSmall;
-                    }
-                    else if (control is AntdUI.Input && control.Width > 80)
-                    {
-                        control.Left = margin;
-                        control.Top = actionTop;
-                        control.Width = contentWidth;
-                        control.Height = inputHeight;
-                        actionTop = control.Bottom + gapSmall;
-                    }
-                }
-                btnBrowse.TextAlign = ContentAlignment.MiddleCenter;
-                btnOpenDir.TextAlign = ContentAlignment.MiddleCenter;
-
-                if (dividerToken != null)
-                {
-                    int tokenTop = actionTop + gapTiny;
-
-                    dividerToken.Left = margin;
-                    dividerToken.Top = tokenTop;
-                    dividerToken.Width = contentWidth;
-
-                    lblToken.Left = margin;
-                    lblToken.Top = dividerToken.Bottom + gapSmall;
-                    lblToken.Width = contentWidth;
-
-                    inputToken.Left = margin;
-                    inputToken.Top = lblToken.Bottom + gapSmall;
-                    inputToken.Width = contentWidth;
-                    inputToken.Height = inputHeight;
-
-                    btnAutoToken.Left = margin;
-                    btnAutoToken.Top = inputToken.Bottom + gapSmall;
-                    btnAutoToken.Width = contentWidth;
-                    btnAutoToken.Height = buttonHeight;
-                    btnAutoToken.TextAlign = ContentAlignment.MiddleCenter;
-
-                    actionTop = btnAutoToken.Bottom + gapSmall;
-                }
-
-                int lowerTop = Math.Max(btnOpenDir.Bottom + gapMedium, actionTop + gapMedium);
-
-                if (showAccountSwitch)
-                {
-                    divider3.Location = new Point(margin, lowerTop);
-                    divider3.Width = Math.Max(160, contentWidth - 56);
-                    swacmg.Location = new Point(switchX, lowerTop);
-                    lowerTop += Math.Max(34, divider3.Height + gapSmall);
-                }
-
-                dividerArgs.Location = new Point(margin, lowerTop);
-                dividerArgs.Width = Math.Max(160, contentWidth - 56);
-                swArgs.Location = new Point(switchX, lowerTop);
-
-                inputArgs.Location = new Point(margin, lowerTop + Math.Max(30, dividerArgs.Height + gapSmall));
-                inputArgs.Width = contentWidth;
-                inputArgs.Height = inputHeight;
-
-                int syncTop = inputArgs.Bottom + gapMedium;
-                divider2.Location = new Point(margin, syncTop);
-                divider2.Width = Math.Max(160, contentWidth - 56);
-                swExtra.Location = new Point(switchX, syncTop);
-
-                btnManage.Location = new Point(margin, syncTop + Math.Max(42, divider2.Height + gapMedium));
-                btnManage.Width = contentWidth;
-                btnManage.Height = buttonHeight;
-                btnManage.TextAlign = ContentAlignment.MiddleCenter;
-
-                foreach (Control control in contentPanel.Controls)
-                {
-                    if (!control.Visible) continue;
-                    if (control is AntdUI.Switch)
-                    {
-                        control.Left = Math.Min(control.Left, contentRight - control.Width);
-                    }
-                    else if (control.Right > contentRight && control.Width > 16)
-                    {
-                        control.Width = Math.Max(16, contentRight - control.Left);
-                    }
-                }
-
-                int contentBottom = btnManage.Visible
-                    ? btnManage.Bottom
-                    : Math.Max(divider2.Bottom, swExtra.Bottom);
-                contentPanel.AutoScrollMinSize = new Size(0, contentBottom + 40);
-                contentPanel.HorizontalScroll.Enabled = false;
-                contentPanel.HorizontalScroll.Maximum = 0;
+                // Adding or removing the vertical scrollbar changes the viewport width.
+                int width = contentPanel.ClientSize.Width;
+                LayoutRows(width);
+                if (width != contentPanel.ClientSize.Width) LayoutRows(contentPanel.ClientSize.Width);
             }
 
-        }
+            void LayoutRows(int viewportWidth)
+            {
+                int Px(int value) => LogicalToDeviceUnits(value);
+                int gapSmall = Math.Max(Px(10), Font.Height / 2);
+                int gapMedium = Math.Max(Px(14), Font.Height * 2 / 3);
+                int inputHeight = Math.Max(Px(36), _inputPath.Font.Height + gapSmall * 2);
+                int buttonHeight = Math.Max(Px(36), btnBrowse.Font.Height + gapSmall * 2);
+                int labelHeight = Math.Max(Px(24), lblPathSection.Font.Height + Px(4));
 
-        private Size GetInitialDrawerSize()
-        {
-            var ownerSize = _overview?.ClientSize ?? Size.Empty;
-            if (ownerSize.Width <= 0 || ownerSize.Height <= 0) return Size;
+                // ClientSize excludes the scrollbar. Only child coordinates, not the
+                // virtual height, include the current scroll offset.
+                int sidePadding = viewportWidth >= Px(420) ? Px(32)
+                    : Math.Clamp((viewportWidth - Px(260)) / 2, Px(16), Px(24));
+                int contentWidth = Math.Clamp(viewportWidth - sidePadding * 2, 1, Px(560));
+                int margin = (viewportWidth - contentWidth) / 2;
+                int scrollY = contentPanel.AutoScrollPosition.Y;
+                int y = scrollY + gapMedium;
 
-            int width = Math.Min(Math.Max(340, Width), Math.Max(300, ownerSize.Width - 48));
-            int height = Math.Max(320, ownerSize.Height);
-            return new Size(width, height);
+                void PlaceRow(Control control, int height)
+                {
+                    if (control is AntdUI.Button button) button.TextAlign = ContentAlignment.MiddleCenter;
+                    control.SetBounds(margin, y, contentWidth, height);
+                    y = control.Bottom + gapSmall;
+                }
+
+                void PlaceSwitch(AntdUI.Label title, AntdUI.Divider divider, AntdUI.Switch toggle)
+                {
+                    int switchWidth = Px(36), switchHeight = Px(20);
+                    int rowHeight = Math.Max(switchHeight, title.Font.Height + Px(4));
+                    int switchX = margin + contentWidth - switchWidth;
+                    int available = Math.Max(1, contentWidth - switchWidth - Px(20));
+                    int titleWidth = Math.Min(available, TextRenderer.MeasureText(title.Text, title.Font).Width + Px(4));
+                    title.SetBounds(margin, y, titleWidth, rowHeight);
+                    divider.SetBounds(title.Right, y, available - titleWidth, rowHeight);
+                    toggle.SetBounds(switchX, y + (rowHeight - switchHeight) / 2, switchWidth, switchHeight);
+                }
+
+                contentPanel.SuspendLayout();
+                try
+                {
+                    PlaceRow(lblPathSection, labelHeight);
+                    PlaceRow(_inputPath, inputHeight);
+                    PlaceRow(btnBrowse, buttonHeight);
+                    PlaceRow(btnOpenDir, buttonHeight);
+                    foreach (var button in channelActions)
+                        if (button.Visible) PlaceRow(button, buttonHeight);
+
+                    if (dividerToken != null)
+                    {
+                        y += Math.Max(Px(6), Font.Height / 3);
+                        PlaceRow(dividerToken, Px(1));
+                        PlaceRow(lblToken, labelHeight);
+                        PlaceRow(inputToken, inputHeight);
+                        PlaceRow(btnAutoToken, buttonHeight);
+                    }
+
+                    y += gapMedium;
+                    if (showAccountSwitch)
+                    {
+                        PlaceSwitch(lblAccount, divider3, swacmg);
+                        y += Math.Max(Px(34), divider3.Height + gapSmall);
+                    }
+                    PlaceSwitch(lblArgs, dividerArgs, swArgs);
+                    y += Math.Max(Px(30), dividerArgs.Height + gapSmall);
+                    PlaceRow(inputArgs, inputHeight);
+                    y = inputArgs.Bottom + gapMedium;
+                    PlaceSwitch(lblSync, divider2, swExtra);
+                    y += Math.Max(Px(42), divider2.Height + gapMedium);
+                    PlaceRow(btnManage, buttonHeight);
+
+                    int bottom = btnManage.Visible ? btnManage.Bottom : divider2.Bottom;
+                    contentPanel.AutoScrollMinSize = new Size(0, bottom - scrollY + Px(40));
+                }
+                finally
+                {
+                    contentPanel.ResumeLayout();
+                }
+            }
         }
 
         private void CreateLinkedBilibiliClient()

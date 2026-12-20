@@ -317,6 +317,9 @@ namespace XelLauncher.Forms
             {
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
             };
+            // This overlay is created after the window's initial DPI pass, unlike modal content.
+            // Scale it once, not on every progress report or change of page.
+            AutoDpi(notification);
             notification.DismissRequested += (_, _) =>
             {
                 _serverPayloadNotificationDismissed = true;

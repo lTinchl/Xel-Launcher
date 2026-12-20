@@ -30,7 +30,7 @@ namespace XelLauncher.Forms
             _mutedButtonText = AntdUI.Config.IsDark ? Color.WhiteSmoke : Color.FromArgb(35, 35, 35);
 
             Font = new Font("Microsoft YaHei UI", 10F);
-            Size = new Size(720, 560);
+            Size = DialogHelper.FitModalToWorkArea(overview, new Size(720, 560));
             BackColor = Color.Transparent;
 
             var lblTitle = new AntdUI.Label
@@ -53,10 +53,11 @@ namespace XelLauncher.Forms
             {
                 new AntdUI.ColumnSort { Fixed = true },
                 new AntdUI.Column("name", Localizer.GetRequiredString("App.Account.ColName"), AntdUI.ColumnAlign.Center),
-                new AntdUI.Column("isDefault", Localizer.GetRequiredString("App.Account.ColDefault"), AntdUI.ColumnAlign.Center).SetWidth("80"),
-                new AntdUI.Column("isEnabled", Localizer.GetRequiredString("App.Account.ColStatus"), AntdUI.ColumnAlign.Center).SetWidth("80"),
-                new AntdUI.Column("enabledSwitch", Localizer.GetRequiredString("App.Account.ColEnabled"), AntdUI.ColumnAlign.Center).SetWidth("80"),
-                new AntdUI.Column("action", Localizer.GetRequiredString("App.Account.ColAction"), AntdUI.ColumnAlign.Center).SetWidth("320"),
+                // AntdUI scales these minima and measures the current tags, switches and action labels.
+                new AntdUI.Column("isDefault", Localizer.GetRequiredString("App.Account.ColDefault"), AntdUI.ColumnAlign.Center).SetMinWidth("80"),
+                new AntdUI.Column("isEnabled", Localizer.GetRequiredString("App.Account.ColStatus"), AntdUI.ColumnAlign.Center).SetMinWidth("80"),
+                new AntdUI.Column("enabledSwitch", Localizer.GetRequiredString("App.Account.ColEnabled"), AntdUI.ColumnAlign.Center).SetMinWidth("80"),
+                new AntdUI.Column("action", Localizer.GetRequiredString("App.Account.ColAction"), AntdUI.ColumnAlign.Center).SetMinWidth("320"),
             };
             table.CellButtonClick += Table_CellButtonClick;
             table.SortRows += Table_SortRows;

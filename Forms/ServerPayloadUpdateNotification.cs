@@ -108,7 +108,6 @@ namespace XelLauncher.Forms
 
             _closeButton = new AntdUI.Button
             {
-                Anchor = AnchorStyles.Top | AnchorStyles.Right,
                 Location = new Point(335, 14),
                 Size = new Size(28, 28),
                 IconSvg = "CloseOutlined",

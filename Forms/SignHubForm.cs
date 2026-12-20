@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 using XelLauncher.Helpers;
 
@@ -26,14 +27,16 @@ namespace XelLauncher.Forms
             var normalText = AntdUI.Config.IsDark ? AppTheme.DarkForeground : Color.FromArgb(24, 28, 34);
 
             Font = new Font("Microsoft YaHei UI", 10F);
-            Size = new Size(FormWidth, HeaderHeight + ContentHeight);
+            var preferredSize = new Size(FormWidth, HeaderHeight + ContentHeight);
+            Size = DialogHelper.FitModalToWorkArea(overview, preferredSize, titled: false);
+            bool compact = Size != preferredSize;
             MinimumSize = Size;
             BackColor = surface;
 
             var header = new Panel
             {
                 Location = new Point(0, 0),
-                Size = new Size(FormWidth, HeaderHeight),
+                Size = new Size(Width, HeaderHeight),
                 BackColor = surface,
             };
 
@@ -64,7 +67,7 @@ namespace XelLauncher.Forms
             var btnClose = new AntdUI.Button
             {
                 IconSvg = "CloseOutlined",
-                Location = new Point(FormWidth - MarginSize - 36, 10),
+                Location = new Point(Width - MarginSize - 36, 10),
                 Size = new Size(36, 36),
                 Ghost = true,
                 Radius = 6,
@@ -83,25 +86,30 @@ namespace XelLauncher.Forms
             _contentHost = new Panel
             {
                 Location = new Point(0, HeaderHeight),
-                Size = new Size(FormWidth, ContentHeight),
+                Size = new Size(Width, Height - HeaderHeight),
+                AutoScroll = compact,
                 Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right | AnchorStyles.Bottom,
                 BackColor = surface,
             };
             Controls.Add(_contentHost);
 
+            // Keep the header accessible and scroll the full-size page on a small desktop.
+            var pageDock = compact ? DockStyle.None : DockStyle.Fill;
             _skylandSignForm = new SkylandSignForm(overview, embedded: true)
             {
-                Dock = DockStyle.Fill,
+                Dock = pageDock,
             };
             _skportSignForm = new SkportSignForm(overview, embedded: true)
             {
-                Dock = DockStyle.Fill,
+                Dock = pageDock,
                 Visible = false,
             };
 
             _contentHost.Controls.Add(_skylandSignForm);
             _contentHost.Controls.Add(_skportSignForm);
             ShowTab(initialTab == 1 ? 1 : 0);
+            Load += (s, e) => UpdateTabUnderline();
+            DpiChangedAfterParent += (s, e) => UpdateTabUnderline();
         }
 
         private static AntdUI.Button CreateTabButton(string text)
@@ -138,21 +146,57 @@ namespace XelLauncher.Forms
         {
             var normalText = AntdUI.Config.IsDark ? AppTheme.DarkForeground : Color.FromArgb(24, 28, 34);
             var subtleText = AntdUI.Config.IsDark ? AppTheme.DarkForegroundSecondary : Color.FromArgb(112, 118, 128);
-            var activeButton = _activeTab == 0 ? _btnSkyland : _btnSkport;
 
             _btnSkyland.ForeColor = _activeTab == 0 ? normalText : subtleText;
             _btnSkport.ForeColor = _activeTab == 1 ? normalText : subtleText;
             _btnSkyland.Font = new Font("Microsoft YaHei UI", 10F, _activeTab == 0 ? FontStyle.Bold : FontStyle.Regular);
             _btnSkport.Font = new Font("Microsoft YaHei UI", 10F, _activeTab == 1 ? FontStyle.Bold : FontStyle.Regular);
+            if (Parent != null && IsHandleCreated) UpdateTabUnderline();
+        }
 
-            var textWidth = TextRenderer.MeasureText(activeButton.Text ?? string.Empty, activeButton.Font, Size.Empty, TextFormatFlags.NoPadding).Width;
-            var underlineWidth = Math.Max(28, Math.Min(activeButton.Width - 20, (int)(textWidth * 0.72F)));
+        private void UpdateTabUnderline()
+        {
+            // AntdUI scales the buttons when hosting the modal. Measure in the same device pixels.
+            var activeButton = _activeTab == 0 ? _btnSkyland : _btnSkport;
+            using var graphics = activeButton.CreateGraphics();
+            var textWidth = TextRenderer.MeasureText(graphics, activeButton.Text ?? string.Empty, activeButton.Font, Size.Empty, TextFormatFlags.NoPadding).Width;
+            var underlineWidth = Math.Max(LogicalToDeviceUnits(28), Math.Min(activeButton.Width - LogicalToDeviceUnits(20), (int)(textWidth * 0.72F)));
             _tabUnderline.Bounds = new Rectangle(
                 activeButton.Left + (activeButton.Width - underlineWidth) / 2,
-                activeButton.Bottom + 6,
+                activeButton.Bottom + LogicalToDeviceUnits(6),
                 underlineWidth,
-                3);
+                LogicalToDeviceUnits(3));
             _tabUnderline.BringToFront();
+        }
+    }
+
+    internal static class SignLogDrawing
+    {
+        public static void DrawPanel(Graphics g, Panel panel, Color background, Color border)
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using var pen = new Pen(border, panel.DeviceDpi / 96F);
+            // Inset the stroke around pixel centers, keeping the original 1 px outline at 96 DPI.
+            float inset = (pen.Width - 1F) / 2F;
+            var bounds = new RectangleF(inset, inset, panel.ClientSize.Width - pen.Width, panel.ClientSize.Height - pen.Width);
+            int radius = panel.LogicalToDeviceUnits(8);
+            using var path = new GraphicsPath();
+            path.AddRoundedRectangle(bounds, new SizeF(radius, radius));
+            using var fill = new SolidBrush(background);
+            g.FillPath(fill, path);
+            g.DrawPath(pen, path);
+        }
+
+        public static void DrawScrollBar(Graphics g, Size size, int thumbTop, int thumbHeight, Color trackColor, Color thumbColor)
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            float width = size.Width / 2F;
+            float left = (size.Width - width) / 2F;
+            var radius = new SizeF(width / 2F, width / 2F);
+            using var track = new SolidBrush(trackColor);
+            using var thumb = new SolidBrush(thumbColor);
+            g.FillRoundedRectangle(track, new RectangleF(left, 0, width, size.Height), radius);
+            g.FillRoundedRectangle(thumb, new RectangleF(left, thumbTop, width, thumbHeight), radius);
         }
     }
 }

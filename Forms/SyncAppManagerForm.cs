@@ -12,9 +12,13 @@ namespace XelLauncher.Forms
     {
         private readonly GameEntry _game;
         private readonly Overview _overview;
-        private Panel _listPanel;
+        private readonly Panel _listPanel;
+        private readonly List<(Panel Card, PictureBox Icon, AntdUI.Label Name, AntdUI.Label Path, AntdUI.Button Delete)> _cards = new();
+        private AntdUI.Label _emptyTitle, _emptyHint;
 
-        public void LoadCompleted() { }
+        public void LoadCompleted() => LayoutList();
+
+        private int Px(int value) => LogicalToDeviceUnits(value);
 
         public SyncAppManagerForm(GameEntry game, Overview overview)
         {
@@ -65,8 +69,6 @@ namespace XelLauncher.Forms
                 Size = new Size(360, 300),
                 AutoScroll = true,
                 BackColor = AntdUI.Config.IsDark ? AppTheme.DarkBackground : Color.White,
-                Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
-                Padding = new Padding(0, 8, 0, 8),
             };
 
             var dividerBottom = new AntdUI.Divider
@@ -74,7 +76,6 @@ namespace XelLauncher.Forms
                 Location = new Point(0, 372),
                 Size = new Size(360, 1),
                 Thickness = 1F,
-                Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
             };
 
             var btnBack = new AntdUI.Button
@@ -83,7 +84,6 @@ namespace XelLauncher.Forms
                 Location = new Point(16, 382),
                 Size = new Size(328, 32),
                 Ghost = true,
-                Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
             };
             btnBack.Click += (s, e) => FindForm()?.Close();
 
@@ -93,59 +93,88 @@ namespace XelLauncher.Forms
             Controls.Add(dividerBottom);
             Controls.Add(btnBack);
 
+            Load += (s, e) => LayoutManager();
+            ClientSizeChanged += (s, e) => LayoutManager();
+            DpiChangedAfterParent += (s, e) => LayoutManager();
+            VisibleChanged += (s, e) => LayoutManager();
             RefreshList();
+
+            void LayoutManager()
+            {
+                if (!IsHandleCreated || Parent == null || !Visible || Disposing || IsDisposed) return;
+
+                int width = ClientSize.Width;
+                int inset = Px(20), gap = Px(8);
+                int titleHeight = Math.Max(Px(28), lblTitle.Font.Height + Px(4));
+                int addHeight = Math.Max(Px(30), btnAdd.Font.Height + Px(10));
+                int headerHeight = Math.Max(Px(56), Math.Max(titleHeight, addHeight) + gap * 2);
+                int backHeight = Math.Max(Px(32), btnBack.Font.Height + Px(10));
+                int footerTop = ClientSize.Height - Math.Max(Px(56), backHeight + gap * 2);
+
+                pnlHeader.SetBounds(0, 0, width, headerHeight);
+                btnAdd.SetBounds(width - inset - Px(82), (headerHeight - addHeight) / 2, Px(82), addHeight);
+                lblTitle.SetBounds(inset, (headerHeight - titleHeight) / 2,
+                    Math.Max(1, btnAdd.Left - inset - gap), titleHeight);
+                dividerTop.SetBounds(0, headerHeight, width, Px(1));
+                dividerBottom.SetBounds(0, footerTop, width, Px(1));
+                btnBack.SetBounds(Px(16), footerTop + Px(10), Math.Max(1, width - Px(16) * 2), backHeight);
+                _listPanel.SetBounds(0, headerHeight + gap, width, Math.Max(0, footerTop - headerHeight - gap * 2));
+                LayoutList();
+            }
         }
 
         private void RefreshList()
         {
-            _listPanel.Controls.Clear();
             var cfg = ConfigHelper.Load();
             var entry = cfg.Games.Find(g => g.IconName == _game.IconName);
             var apps = entry?.SyncApps ?? new List<SyncApp>();
 
+            _listPanel.SuspendLayout();
+            try
+            {
+                _cards.Clear();
+                _emptyTitle = _emptyHint = null;
+                while (_listPanel.Controls.Count > 0)
+                    _listPanel.Controls[^1].Dispose();
+                PopulateList(apps);
+            }
+            finally
+            {
+                _listPanel.ResumeLayout(false);
+            }
+            LayoutList();
+        }
+
+        private void PopulateList(List<SyncApp> apps)
+        {
             if (apps.Count == 0)
             {
-                var pnlEmpty = new Panel
-                {
-                    Location = new Point(0, 80),
-                    Size = new Size(328, 80),
-                    BackColor = AntdUI.Config.IsDark ? AppTheme.DarkBackground : Color.White,
-                };
-
-                var lblEmpty = new AntdUI.Label
+                _emptyTitle = new AntdUI.Label
                 {
                     Text = Localizer.GetRequiredString("App.Sync.Empty"),
-                    Location = new Point(0, 0),
-                    Size = new Size(328, 28),
                     Font = new Font("Microsoft YaHei UI", 10F),
                     ForeColor = AntdUI.Config.IsDark ? AppTheme.DarkForegroundSecondary : Color.FromArgb(180, 180, 180),
                     TextAlign = ContentAlignment.MiddleCenter,
                 };
 
-                var lblEmptySub = new AntdUI.Label
+                _emptyHint = new AntdUI.Label
                 {
                     Text = Localizer.GetRequiredString("App.Sync.EmptySub"),
-                    Location = new Point(0, 28),
-                    Size = new Size(328, 24),
                     ForeColor = AntdUI.Config.IsDark ? AppTheme.DarkForegroundSecondary : Color.FromArgb(200, 200, 200),
                     TextAlign = ContentAlignment.MiddleCenter,
                 };
 
-                pnlEmpty.Controls.Add(lblEmpty);
-                pnlEmpty.Controls.Add(lblEmptySub);
-                _listPanel.Controls.Add(pnlEmpty);
+                _listPanel.Controls.Add(_emptyTitle);
+                _listPanel.Controls.Add(_emptyHint);
                 return;
             }
 
-            int y = 8;
             foreach (var app in apps)
             {
                 var appCopy = app;
 
                 var card = new Panel
                 {
-                    Location = new Point(16, y),
-                    Size = new Size(316, 56),
                     BackColor = AntdUI.Config.IsDark ? AppTheme.DarkSurface : Color.FromArgb(250, 250, 250),
                 };
 
@@ -153,10 +182,11 @@ namespace XelLauncher.Forms
                 {
                     var g = e.Graphics;
                     g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                    using var pen = new Pen(AntdUI.Config.IsDark ? AppTheme.DarkBorder : Color.FromArgb(235, 235, 235), 1);
-                    var rect = new Rectangle(0, 0, card.Width - 1, card.Height - 1);
-                    int r = 8;
-                    var path = new System.Drawing.Drawing2D.GraphicsPath();
+                    int thickness = card.LogicalToDeviceUnits(1);
+                    using var pen = new Pen(AntdUI.Config.IsDark ? AppTheme.DarkBorder : Color.FromArgb(235, 235, 235), thickness);
+                    var rect = new Rectangle(thickness / 2, thickness / 2, card.Width - thickness, card.Height - thickness);
+                    int r = card.LogicalToDeviceUnits(8);
+                    using var path = new System.Drawing.Drawing2D.GraphicsPath();
                     path.AddArc(rect.X, rect.Y, r * 2, r * 2, 180, 90);
                     path.AddArc(rect.Right - r * 2, rect.Y, r * 2, r * 2, 270, 90);
                     path.AddArc(rect.Right - r * 2, rect.Bottom - r * 2, r * 2, r * 2, 0, 90);
@@ -167,34 +197,31 @@ namespace XelLauncher.Forms
 
                 var picIcon = new PictureBox
                 {
-                    Location = new Point(12, 12),
-                    Size = new Size(32, 32),
                     SizeMode = PictureBoxSizeMode.Zoom,
                     BackColor = Color.Transparent,
                 };
                 try
                 {
-                    var ico = System.Drawing.Icon.ExtractAssociatedIcon(appCopy.Path);
+                    using var ico = System.Drawing.Icon.ExtractAssociatedIcon(appCopy.Path);
                     if (ico != null) picIcon.Image = ico.ToBitmap();
+                    picIcon.Disposed += (s, e) => picIcon.Image?.Dispose();
                 }
                 catch { }
 
-                var lblName = new Label
+                var lblName = new AntdUI.Label
                 {
                     Text = appCopy.Name,
-                    Location = new Point(52, 10),
-                    Size = new Size(196, 20),
+                    TextMultiLine = false,
                     Font = new Font("Microsoft YaHei UI", 9.5F),
                     ForeColor = AntdUI.Config.IsDark ? AppTheme.DarkForeground : Color.FromArgb(30, 30, 30),
                     BackColor = Color.Transparent,
                     AutoEllipsis = true,
                 };
 
-                var lblPath = new Label
+                var lblPath = new AntdUI.Label
                 {
                     Text = appCopy.Path,
-                    Location = new Point(52, 30),
-                    Size = new Size(196, 18),
+                    TextMultiLine = false,
                     Font = new Font("Microsoft YaHei UI", 7.5F),
                     ForeColor = AntdUI.Config.IsDark ? AppTheme.DarkForegroundSecondary : Color.FromArgb(160, 160, 160),
                     BackColor = Color.Transparent,
@@ -204,8 +231,6 @@ namespace XelLauncher.Forms
                 var btnDel = new AntdUI.Button
                 {
                     Text = Localizer.GetRequiredString("App.Sync.BtnDelete"),
-                    Location = new Point(256, 13),
-                    Size = new Size(52, 28),
                     Ghost = true,
                     ForeColor = Color.FromArgb(255, 77, 79),
                 };
@@ -223,11 +248,64 @@ namespace XelLauncher.Forms
                 card.Controls.Add(lblPath);
                 card.Controls.Add(btnDel);
                 _listPanel.Controls.Add(card);
-
-                y += 64;
+                _cards.Add((card, picIcon, lblName, lblPath, btnDel));
             }
+        }
 
-            _listPanel.AutoScrollMinSize = new Size(0, y + 8);
+        private void LayoutList()
+        {
+            if (!IsHandleCreated || Parent == null || !Visible || Disposing || IsDisposed) return;
+
+            int width = _listPanel.ClientSize.Width;
+            LayoutRows(width);
+            if (width != _listPanel.ClientSize.Width) LayoutRows(_listPanel.ClientSize.Width);
+        }
+
+        private void LayoutRows(int viewportWidth)
+        {
+            // A refresh can create controls after AntdUI's initial scaling pass.
+            // Use the same logical metrics for both initial and replacement cards.
+            int margin = Px(16), gap = Px(8);
+            int width = Math.Max(1, viewportWidth - margin * 2);
+            int scrollY = _listPanel.AutoScrollPosition.Y;
+            _listPanel.SuspendLayout();
+            try
+            {
+                if (_emptyTitle != null)
+                {
+                    int titleHeight = Math.Max(Px(28), _emptyTitle.Font.Height + Px(4));
+                    int hintHeight = Math.Max(Px(24), TextRenderer.MeasureText(_emptyHint.Text,
+                        _emptyHint.Font, new Size(width, int.MaxValue), TextFormatFlags.WordBreak).Height + Px(4));
+                    int top = Math.Clamp((_listPanel.ClientSize.Height - titleHeight - hintHeight) / 2, gap, Px(80));
+                    _emptyTitle.SetBounds(margin, scrollY + top, width, titleHeight);
+                    _emptyHint.SetBounds(margin, _emptyTitle.Bottom, width, hintHeight);
+                    _listPanel.AutoScrollMinSize = Size.Empty;
+                    return;
+                }
+
+                int y = scrollY + gap;
+                int iconSize = Px(32), deleteWidth = Px(64);
+                foreach (var (card, icon, name, path, delete) in _cards)
+                {
+                    int nameHeight = Math.Max(Px(20), name.Font.Height + Px(2));
+                    int pathHeight = Math.Max(Px(18), path.Font.Height + Px(2));
+                    int deleteHeight = Math.Max(Px(30), delete.Font.Height + Px(10));
+                    int height = Math.Max(Px(56), Math.Max(nameHeight + pathHeight, deleteHeight) + gap * 2);
+                    card.SetBounds(margin, y, width, height);
+                    icon.SetBounds(Px(12), (height - iconSize) / 2, iconSize, iconSize);
+                    delete.SetBounds(width - gap - deleteWidth, (height - deleteHeight) / 2, deleteWidth, deleteHeight);
+                    int textX = icon.Right + gap;
+                    int textWidth = Math.Max(1, delete.Left - gap - textX);
+                    name.SetBounds(textX, (height - nameHeight - pathHeight) / 2, textWidth, nameHeight);
+                    path.SetBounds(textX, name.Bottom, textWidth, pathHeight);
+                    y = card.Bottom + gap;
+                }
+                _listPanel.AutoScrollMinSize = new Size(0, y - scrollY + gap);
+            }
+            finally
+            {
+                _listPanel.ResumeLayout();
+            }
         }
 
         private void AddApp()

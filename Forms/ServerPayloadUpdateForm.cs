@@ -84,7 +84,8 @@ namespace XelLauncher.Forms
                 BackColor = Color.Transparent,
             };
 
-            var btnOpenPayloadDirectory = new AntdUI.Button
+            // Reuse the launch button's overhang allowance for both icon captions.
+            var btnOpenPayloadDirectory = new GameLaunchButton
             {
                 Text = L("App.PayloadUpdate.OpenFolder", "打开切服资源目录"),
                 IconSvg = "FolderOpenOutlined",
@@ -203,7 +204,7 @@ namespace XelLauncher.Forms
                 }
             };
 
-            _btnUpdate = new AntdUI.Button
+            _btnUpdate = new GameLaunchButton
             {
                 Text = L("App.PayloadUpdate.UpdateSelected", "更新所选"),
                 IconSvg = "CloudDownloadOutlined",

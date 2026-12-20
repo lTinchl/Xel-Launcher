@@ -23,6 +23,7 @@ namespace XelLauncher.Forms
                 ControlStyles.SupportsTransparentBackColor |
                 ControlStyles.OptimizedDoubleBuffer |
                 ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.ResizeRedraw |
                 ControlStyles.UserPaint,
                 true);
             BackColor = Color.Transparent;
@@ -46,8 +47,9 @@ namespace XelLauncher.Forms
 
             float centerX = Width / 2F;
             float centerY = Height / 2F;
-            float coreDiameter = Math.Min(8F, Math.Min(Width, Height) * 0.46F);
-            float maxHaloDiameter = Math.Max(coreDiameter, Math.Min(Width, Height) - 1F);
+            float scale = Math.Min(Width, Height) / 18F;
+            float coreDiameter = 8F * scale;
+            float maxHaloDiameter = 17F * scale;
 
             double cycleProgress = AntdUI.Config.Animation && _pulseWatch?.IsRunning == true
                 ? (_pulseWatch.Elapsed.TotalMilliseconds % PulseDurationMs) / PulseDurationMs
