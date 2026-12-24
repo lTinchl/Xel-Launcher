@@ -43,7 +43,6 @@ namespace XelLauncher.Forms
         private (Color Primary, Color PrimaryHover, Color PrimaryActive, Color Muted, Color MutedHover, Color MutedActive, Color Danger, Color DangerHover, Color Text) _coverAccentPalette;
         private readonly CancellationTokenSource _coverCts = new();
         private const int SwitchAnimationDurationMs = 360;
-        private const int SwitchAnimationMinFrameIntervalMs = 7;
         private const int CoverFadeDurationMs = 420;
         private const int CoverFadeMinFrameIntervalMs = 7;
         private System.Windows.Forms.Timer _coverFadeTimer;

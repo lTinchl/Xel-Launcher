@@ -19,23 +19,60 @@ public partial class GamePage
     private RenderTarget _target;
     private Media.DrawingVisual _visual;
     private System.Windows.Forms.Timer _frameTimer;
+    private int _mediaVersion;
+    private Action _collapseMediaSwitch;
 
     private void BuildMediaSwitch()
     {
-        _mediaSwitch = new MediaSwitch();
-        _coverPictureBox.Controls.Add(_mediaSwitch);
+        _mediaSwitch = new MediaSwitch(_coverPictureBox);
+        _coverPictureBox.Paint += (_, e) => _mediaSwitch.Draw(e);
+        float progress = 0;
+        bool expanded = false;
+        int slideVersion = 0;
+        bool NearSwitch()
+        {
+            var point = _coverPictureBox.PointToClient(Cursor.Position);
+            int extra = LogicalToDeviceUnits(progress > 0 ? 30 : 18);
+            return _coverPictureBox.ClientRectangle.Contains(point) &&
+                Math.Abs(point.X - _coverPictureBox.Width / 2) <= _mediaSwitch.Bounds.Width / 2 + extra &&
+                point.Y <= LogicalToDeviceUnits(56) + extra;
+        }
         void Position()
         {
-            int margin = LogicalToDeviceUnits(14);
-            _mediaSwitch.SetBounds((_coverPictureBox.Width - LogicalToDeviceUnits(118)) / 2,
-                margin, LogicalToDeviceUnits(118), LogicalToDeviceUnits(42));
+            int height = LogicalToDeviceUnits(42);
+            int top = (int)Math.Round((height + LogicalToDeviceUnits(14)) * progress) - height;
+            _mediaSwitch.MoveTo(new Rectangle((_coverPictureBox.Width - LogicalToDeviceUnits(118)) / 2,
+                top, LogicalToDeviceUnits(118), height));
         }
         Position();
         _coverPictureBox.SizeChanged += (_, _) => Position();
-        _mediaSwitch.MouseClick += (_, e) =>
+        void UpdateHover(object sender, EventArgs args)
         {
-            if (e.Button != MouseButtons.Left) return;
-            if (e.X < _mediaSwitch.Width / 2) PlayVideo();
+            _mediaSwitch.UpdateCursor();
+            bool show = !_switchAnimationActive && _mediaSwitch.Visible && NearSwitch();
+            if (expanded == show) return;
+            expanded = show;
+            int version = ++slideVersion;
+            _ = AnimateSwitchProgressAsync(progress, show ? 1F : 0F,
+                () => version == slideVersion && !_coverPictureBox.IsDisposed,
+                value => { progress = value; Position(); });
+        }
+        _coverPictureBox.MouseMove += UpdateHover;
+        _coverPictureBox.MouseLeave += UpdateHover;
+        _collapseMediaSwitch = () => UpdateHover(null, EventArgs.Empty);
+        _coverPictureBox.VisibleChanged += (_, _) =>
+        {
+            if (_coverPictureBox.Visible || _coverPictureBox.IsDisposed || Disposing) return;
+            ++slideVersion;
+            expanded = false;
+            progress = 0;
+            Position();
+        };
+        _coverPictureBox.MouseClick += (_, e) =>
+        {
+            if (_switchAnimationActive || e.Button != MouseButtons.Left ||
+                !_mediaSwitch.Visible || !_mediaSwitch.Bounds.Contains(e.Location)) return;
+            if (e.X < _mediaSwitch.Bounds.Left + _mediaSwitch.Bounds.Width / 2) PlayVideo();
             else StopVideo();
         };
         _frameTimer = new() { Interval = 40 };
@@ -58,6 +95,7 @@ public partial class GamePage
         if (url != _videoUrl || HasCustomBackground) StopVideo();
         _videoUrl = url;
         _mediaSwitch.Visible = url != null && !HasCustomBackground;
+        _mediaSwitch.Invalidate();
     }
 
     private async void PlayVideo()
@@ -65,8 +103,7 @@ public partial class GamePage
         if (_videoRequest != null || _videoUrl == null) return;
         var request = _videoRequest = CancellationTokenSource.CreateLinkedTokenSource(_coverCts.Token);
         _mediaSwitch.Cursor = Cursors.AppStarting;
-        _mediaSwitch.SelectedVideo = true;
-        _mediaSwitch.Invalidate();
+        _mediaSwitch.UpdateCursor();
         try
         {
             var path = await GameCoverCache.DownloadVideoAsync(_game.IconName, _videoUrl, request.Token);
@@ -104,8 +141,39 @@ public partial class GamePage
         _mediaSwitch.Cursor = Cursors.No;
     }
 
+    private async void AnimateMedia(bool video)
+    {
+        int version = ++_mediaVersion;
+        float start = _mediaSwitch.Selection;
+        float opacity = _coverPictureBox.VideoOpacity;
+        float target = video ? 1F : 0F;
+        if (_coverPictureBox.VideoFrame == null || (target == opacity && target == start))
+        {
+            _mediaSwitch.Selection = target;
+            _mediaSwitch.Invalidate();
+            if (!video) ClearVideoFrame();
+            return;
+        }
+        await AnimateSwitchProgressAsync(0F, 1F, () => version == _mediaVersion, t =>
+        {
+            _mediaSwitch.Selection = start + (target - start) * t;
+            _coverPictureBox.VideoOpacity = opacity + (target - opacity) * t;
+            _coverPictureBox.Invalidate(true);
+        });
+        if (!video && version == _mediaVersion && !IsDisposed)
+            ClearVideoFrame();
+    }
+
+    private void ClearVideoFrame()
+    {
+        _coverPictureBox.VideoFrame?.Dispose();
+        _coverPictureBox.VideoFrame = null;
+        _coverPictureBox.VideoOpacity = 0;
+    }
+
     private void StopVideo()
     {
+        if (_videoRequest == null && !IsDisposed && !Disposing) return;
         _videoRequest?.Cancel();
         _videoRequest?.Dispose();
         _videoRequest = null;
@@ -115,10 +183,13 @@ public partial class GamePage
         player?.Close();
         _target = null;
         _visual = null;
-        _coverPictureBox.VideoFrame?.Dispose();
-        _coverPictureBox.VideoFrame = null;
-        if (IsDisposed || Disposing) return;
-        _mediaSwitch.SelectedVideo = false;
+        if (IsDisposed || Disposing)
+        {
+            ++_mediaVersion;
+            ClearVideoFrame();
+            return;
+        }
+        AnimateMedia(false);
         _mediaSwitch.Cursor = Cursors.Hand;
         _mediaSwitch.Invalidate();
         _coverPictureBox.Invalidate(true);
@@ -131,8 +202,10 @@ public partial class GamePage
         if (player == null || w <= 0 || h <= 0 || !player.HasVideo || FindForm()?.WindowState == FormWindowState.Minimized) return;
         try
         {
-            if (player.NaturalVideoWidth <= 0 || player.NaturalVideoHeight <= 0) return;
-            if (_target == null || _target.PixelWidth != w || _target.PixelHeight != h)
+            if (player.NaturalVideoWidth <= 0 || player.NaturalVideoHeight <= 0 ||
+                (_target == null && player.Position <= TimeSpan.Zero)) return;
+            bool firstFrame = _target == null;
+            if (firstFrame || _target.PixelWidth != w || _target.PixelHeight != h)
             {
                 _target = new RenderTarget(w, h, 96, 96, Media.PixelFormats.Pbgra32);
                 _coverPictureBox.VideoFrame?.Dispose();
@@ -148,39 +221,74 @@ public partial class GamePage
             var bits = frame.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.WriteOnly, frame.PixelFormat);
             try { _target.CopyPixels(System.Windows.Int32Rect.Empty, bits.Scan0, bits.Stride * h, bits.Stride); }
             finally { frame.UnlockBits(bits); }
+            if (firstFrame) AnimateMedia(true);
             _coverPictureBox.Invalidate(true);
         }
         catch (Exception ex) { VideoFailed(ex); }
     }
 
-    private sealed class MediaSwitch : Control
+    // Paint the capsule and its background into the same back buffer.
+    private sealed class MediaSwitch(CoverPictureBox owner)
     {
-        public bool SelectedVideo;
-        public MediaSwitch()
+        public float Selection;
+        public bool Visible;
+        public Rectangle Bounds { get; private set; }
+        public Cursor Cursor { get; set; } = Cursors.Hand;
+
+        public void MoveTo(Rectangle next)
         {
-            SetStyle(ControlStyles.SupportsTransparentBackColor | ControlStyles.OptimizedDoubleBuffer |
-                ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw, true);
-            BackColor = Color.Transparent;
-            Cursor = Cursors.Hand;
+            if (Bounds == next) return;
+            var dirty = Rectangle.Union(Bounds, next);
+            Bounds = next;
+            owner.Invalidate(dirty);
+            UpdateCursor();
         }
 
-        protected override void OnPaint(PaintEventArgs e)
+        public void UpdateCursor()
         {
+            if (!owner.IsHandleCreated || owner.IsDisposed) return;
+            owner.Cursor = Visible && Bounds.Contains(owner.PointToClient(System.Windows.Forms.Cursor.Position))
+                ? Cursor : Cursors.Default;
+        }
+
+        public void Invalidate()
+        {
+            if (Bounds.Bottom > 0) owner.Invalidate(Bounds);
+            UpdateCursor();
+        }
+
+        public void Draw(PaintEventArgs e)
+        {
+            if (!Visible || Bounds.Bottom <= 0 || !e.ClipRectangle.IntersectsWith(Bounds)) return;
             var g = e.Graphics;
+            var state = g.Save();
+            g.TranslateTransform(Bounds.X, Bounds.Y);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.ScaleTransform(Width / 118f, Height / 42f);
+            g.ScaleTransform(Bounds.Width / 118f, Bounds.Height / 42f);
             using var glass = new SolidBrush(Color.FromArgb(125, 55, 47, 61));
             using var dark = new SolidBrush(Color.FromArgb(195, 15, 14, 20));
             using var edge = new Pen(Color.FromArgb(120, Color.White));
             using var pen = new Pen(Color.White, 2);
-            g.FillRoundedRectangle(glass, new Rectangle(1, 1, 116, 40), new Size(20, 20));
-            g.DrawRoundedRectangle(edge, new Rectangle(1, 1, 116, 40), new Size(20, 20));
-            g.FillRoundedRectangle(dark, new Rectangle(SelectedVideo ? 5 : 62, 5, 51, 32), new Size(16, 16));
+            using var outer = Capsule(1, 1, 116, 40);
+            using var inner = Capsule(62 - 57 * Selection, 5, 51, 32);
+            g.FillPath(glass, outer);
+            g.DrawPath(edge, outer);
+            g.FillPath(dark, inner);
             g.DrawRectangle(pen, 22, 14, 18, 14);
             g.FillPolygon(Brushes.White, new Point[] { new(29,17), new(29,25), new(35,21) });
             g.DrawRectangle(pen, 78, 14, 18, 14);
             g.FillEllipse(Brushes.White, 81, 17, 4, 4);
             g.DrawLines(pen, new Point[] { new(81,28), new(90,20), new(96,25) });
+            g.Restore(state);
+        }
+
+        private static GraphicsPath Capsule(float x, float y, float width, float height)
+        {
+            var path = new GraphicsPath();
+            path.AddArc(x, y, height, height, 90, 180);
+            path.AddArc(x + width - height, y, height, height, 270, 180);
+            path.CloseFigure();
+            return path;
         }
     }
 }

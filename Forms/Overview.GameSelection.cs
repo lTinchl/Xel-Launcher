@@ -65,13 +65,6 @@ namespace XelLauncher.Forms
                 newPage.Bounds = panelMain.ClientRectangle;
                 newPage.PerformLayout();
                 newPage.UpdateLaunchPanelColor();
-                bool sameCover = oldPage == null || oldPage.IsDisposed || oldPage.HasSameCoverAs(newPage);
-                if (!sameCover)
-                {
-                    oldCoverImage = oldPage.CloneCoverImageForTransition();
-                    newPage.PrepareCoverFadeFrom(oldCoverImage);
-                    oldCoverImage = null;
-                }
                 newPage.PrepareSwitchInStart();
                 panelMain.ResumeLayout(true);
                 layoutSuspended = false;
@@ -92,6 +85,13 @@ namespace XelLauncher.Forms
                     return;
                 }
 
+                if (oldPage != null && !oldPage.IsDisposed && !oldPage.HasSameCoverAs(newPage))
+                {
+                    oldCoverImage = oldPage.CloneCoverImageForTransition();
+                    newPage.PrepareCoverFadeFrom(oldCoverImage);
+                    oldCoverImage = null;
+                }
+                panelMain.SuspendLayout();
                 layoutSuspended = true;
 
                 _currentGame = g;
