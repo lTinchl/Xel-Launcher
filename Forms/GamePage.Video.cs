@@ -92,13 +92,10 @@ public partial class GamePage
         SetVideoUrl(GameCoverCache.LoadVideoUrl(_game.IconName));
     }
 
-    private bool CanPlayVideo => Visible && _overview.Visible &&
-        _overview.WindowState != FormWindowState.Minimized;
-
     private void UpdateVideoPlayback(object sender, EventArgs e)
     {
         if (_player == null || !_player.HasVideo || Disposing || IsDisposed) return;
-        bool play = CanPlayVideo;
+        bool play = IsPageActive;
         if (play == _frameTimer.Enabled) return;
         if (play) { _player.Play(); _frameTimer.Start(); }
         else { _frameTimer.Stop(); _player.Pause(); }
@@ -164,7 +161,7 @@ public partial class GamePage
             {
                 if (player != _player) return;
                 player.Position = TimeSpan.Zero;
-                if (CanPlayVideo) player.Play();
+                if (IsPageActive) player.Play();
             };
             player.MediaOpened += (_, _) =>
             {
@@ -246,7 +243,7 @@ public partial class GamePage
     {
         var player = _player;
         int w = _coverPictureBox.Width, h = _coverPictureBox.Height;
-        if (player == null || w <= 0 || h <= 0 || !player.HasVideo || !CanPlayVideo) return;
+        if (player == null || w <= 0 || h <= 0 || !player.HasVideo || !IsPageActive) return;
         try
         {
             if (player.NaturalVideoWidth <= 0 || player.NaturalVideoHeight <= 0 ||

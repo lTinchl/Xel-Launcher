@@ -18,6 +18,8 @@ namespace XelLauncher.Forms
     {
         private readonly GameEntry _game;
         private readonly Overview _overview;
+        private bool IsPageActive => Visible && _overview.Visible &&
+            _overview.WindowState != FormWindowState.Minimized;
 
         private AntdUI.Button btnArknightsWiki;
         private AntdUI.Button btnAccountManage;

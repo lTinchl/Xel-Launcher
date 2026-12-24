@@ -39,12 +39,26 @@ namespace XelLauncher.Forms
         {
             var timer = new System.Windows.Forms.Timer { Interval = 1000 };
             timer.Tick += (s, e) => _ = UpdateGameRunningStateAsync();
-            HandleCreated += (s, e) =>
+            void SyncMonitor(object sender, EventArgs e)
             {
-                _ = UpdateGameRunningStateAsync();
+                if (!IsHandleCreated || Disposing || IsDisposed || !IsPageActive)
+                {
+                    timer.Stop();
+                    return;
+                }
+                if (timer.Enabled) return;
                 timer.Start();
+                _ = UpdateGameRunningStateAsync();
+            }
+            HandleCreated += SyncMonitor;
+            VisibleChanged += SyncMonitor;
+            _overview.Resize += SyncMonitor;
+            Disposed += (s, e) =>
+            {
+                _overview.Resize -= SyncMonitor;
+                timer.Dispose();
             };
-            Disposed += (s, e) => timer.Dispose();
+            SyncMonitor(this, EventArgs.Empty);
         }
 
         private Task UpdateGameRunningStateAsync()
