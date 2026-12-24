@@ -46,7 +46,7 @@ namespace XelLauncher.Forms
 
             float centerX = Width / 2F;
             float centerY = Height / 2F;
-            float coreDiameter = Math.Min(8F, Math.Min(Width, Height) * 0.46F);
+            float coreDiameter = Math.Min(LogicalToDeviceUnits(8), Math.Min(Width, Height) * 0.46F);
             float maxHaloDiameter = Math.Max(coreDiameter, Math.Min(Width, Height) - 1F);
 
             double cycleProgress = AntdUI.Config.Animation && _pulseWatch?.IsRunning == true

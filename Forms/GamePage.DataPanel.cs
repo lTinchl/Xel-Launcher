@@ -32,7 +32,7 @@ public partial class GamePage
         _coverPictureBox.Controls.Add(_gameDataPanel);
         void Position()
         {
-            int margin = (int)Math.Round(14 * _gameDataPanel.DeviceDpi / 96F);
+            int margin = LogicalToDeviceUnits(14);
             _gameDataPanel.SetAvailableWidth(Math.Max(1, _coverPictureBox.ClientSize.Width - margin * 2));
             PositionGameDataPanel();
             _gameDataPanel.BringToFront();
@@ -66,7 +66,7 @@ public partial class GamePage
     private void PositionGameDataPanel()
     {
         if (_gameDataPanel == null || _gameDataPanel.IsDisposed || _coverPictureBox == null) return;
-        int margin = (int)Math.Round(14 * _gameDataPanel.DeviceDpi / 96F);
+        int margin = LogicalToDeviceUnits(14);
         int offset = (int)Math.Round((_gameDataPanel.Height + margin) * _switchAnimationProgress);
         _gameDataPanel.Location = new Point(
             Math.Max(0, _coverPictureBox.ClientSize.Width - _gameDataPanel.Width - margin), margin - offset);

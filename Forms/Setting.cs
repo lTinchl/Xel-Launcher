@@ -43,7 +43,8 @@ namespace XelLauncher
         private System.Windows.Forms.Timer _updateDetailsRevealTimer;
         private System.Windows.Forms.Timer _tabUnderlineTimer;
         private double _latestVersionHue;
-        private int _updateCardTargetHeight = UpdateCardCompactHeight;
+        private bool _updateCardExpanded;
+        private int UpdateCardTargetHeight => _updateCardExpanded ? UpdateCardExpandedPixelHeight : UpdateCardCompactPixelHeight;
         private bool _showUpdateButtonsAfterExpand;
         private int _lastUpdateHeaderLayoutWidth;
         private readonly System.Diagnostics.Stopwatch _tabUnderlineStopwatch = new();
@@ -92,19 +93,19 @@ namespace XelLauncher
         private static string L(string key) =>
             AntdUI.Localization.Get(key, key);
 
-        private int D(int value) =>
-            Math.Max(1, (int)Math.Round(value * GetCurrentDpi() / 96D));
+        // AntdUI scales the initial modal tree when it is attached.
+        private int D(int value) => Parent == null ? value : LogicalToDeviceUnits(value);
 
-        private Size DSize(int width, int height) =>
-            new(D(width), D(height));
+        private Size DSize(int width, int height) => new(D(width), D(height));
 
-        private int GetCurrentDpi()
+        private void RefreshSettingsLayout()
         {
-            if (IsHandleCreated)
-                return DeviceDpi;
-
-            using var graphics = Graphics.FromHwnd(IntPtr.Zero);
-            return Math.Max(96, (int)Math.Round(graphics.DpiX));
+            if (IsDisposed || !IsHandleCreated || Parent == null) return;
+            LayoutTopTabs();
+            LayoutSoftwareRows();
+            LayoutLogHeader();
+            _updateHeaderCard.Height = UpdateCardTargetHeight;
+            LayoutUpdateHeader();
         }
 
         public bool Animation, ShadowEnabled, ShowInWindow, ScrollBarHide, TextRenderingHighQuality, MinimizeToTray, StartWithWindows, CloseAfterLaunch, HideToTrayOnLaunch, UseHardLink, CheckGameUpdates, ArchiveLauncherImages, HideToolSidebar;
@@ -116,14 +117,16 @@ namespace XelLauncher
             InitializeComponent();
             AddArchiveLauncherImagesOption();
             AddGameDataOption();
-            _updateCardTargetHeight = UpdateCardCompactPixelHeight;
             Size = DSize(600, 560);
             MinimumSize = Size;
             HideInternalUiOptions();
             ApplyModernLayout();
             ApplyThemeColors();
-            HandleCreated += (s, e) => BeginInvoke((Action)LayoutSoftwareRows);
-            DpiChangedAfterParent += (s, e) => LayoutSoftwareRows();
+            Load += (s, e) => BeginInvoke(RefreshSettingsLayout);
+            DpiChangedAfterParent += (s, e) =>
+            {
+                if (IsHandleCreated) BeginInvoke(RefreshSettingsLayout);
+            };
             btnSoftware.Click += (s, e) => ShowPanel(0);
             btnLog.Click += (s, e) => ShowPanel(1);
             btnUpdate.Click += (s, e) => ShowPanel(2);
@@ -577,8 +580,8 @@ namespace XelLauncher
 
             _updateDetailsRevealTimer?.Stop();
             _updateCardHeightTimer?.Stop();
-            _updateHeaderCard.Height = _updateCardTargetHeight;
-            SetUpdateDetailsVisible(_updateCardTargetHeight == UpdateCardExpandedPixelHeight);
+            _updateHeaderCard.Height = UpdateCardTargetHeight;
+            SetUpdateDetailsVisible(_updateCardExpanded);
             if (_showUpdateButtonsAfterExpand)
                 panelUpdateButtons.Visible = true;
             LayoutUpdateHeader();
@@ -591,12 +594,12 @@ namespace XelLauncher
             if (_updateHeaderCard == null) return;
 
             _updateDetailsRevealTimer?.Stop();
-            _updateCardTargetHeight = expanded ? UpdateCardExpandedPixelHeight : UpdateCardCompactPixelHeight;
+            _updateCardExpanded = expanded;
             _showUpdateButtonsAfterExpand = expanded && showButtonsWhenExpanded;
             var shouldAnimate = animate &&
                 AntdUI.Config.Animation &&
                 IsHandleCreated &&
-                _updateHeaderCard.Height != _updateCardTargetHeight;
+                _updateHeaderCard.Height != UpdateCardTargetHeight;
             SetUpdateDetailsVisible(expanded && !shouldAnimate);
 
             if (!expanded || (expanded && shouldAnimate))
@@ -609,7 +612,7 @@ namespace XelLauncher
             if (!shouldAnimate)
             {
                 _updateCardHeightTimer?.Stop();
-                _updateHeaderCard.Height = _updateCardTargetHeight;
+                _updateHeaderCard.Height = UpdateCardTargetHeight;
                 SetUpdateDetailsVisible(expanded);
                 if (_showUpdateButtonsAfterExpand)
                     panelUpdateButtons.Visible = true;
@@ -628,7 +631,7 @@ namespace XelLauncher
                         return;
                     }
 
-                    var delta = _updateCardTargetHeight - _updateHeaderCard.Height;
+                    var delta = UpdateCardTargetHeight - _updateHeaderCard.Height;
                     if (Math.Abs(delta) <= 2)
                     {
                         CompleteUpdateCardExpansion();

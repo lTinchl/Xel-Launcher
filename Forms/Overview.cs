@@ -24,7 +24,6 @@ namespace XelLauncher.Forms
         private int SidebarButtonHeight => ScaleForDpi(64);
         private int SidebarButtonGap => ScaleForDpi(4);
         private int SidebarButtonTop => ScaleForDpi(6);
-        private int SidebarIconSize => ScaleForDpi(44);
 
         private SidebarButton _dragBtn = null;
         private System.Drawing.Point _dragStartPos;
@@ -40,17 +39,8 @@ namespace XelLauncher.Forms
         private System.Drawing.Color _sidebarSelectionColor = AntdUI.Style.Db.Primary;
         private bool _sidebarSelectionInitialized;
 
-        private int ScaleForDpi(int value) =>
-            Math.Max(1, (int)Math.Round(value * GetCurrentDpi() / 96D));
-
-        private int GetCurrentDpi()
-        {
-            if (IsHandleCreated)
-                return DeviceDpi;
-
-            using var graphics = System.Drawing.Graphics.FromHwnd(IntPtr.Zero);
-            return Math.Max(96, (int)Math.Round(graphics.DpiX));
-        }
+        // AntdUI scales the control tree present at handle creation, including the first sidebar.
+        private int ScaleForDpi(int value) => IsHandleCreated ? LogicalToDeviceUnits(value) : value;
 
         public Overview(bool top)
         {
@@ -69,10 +59,6 @@ namespace XelLauncher.Forms
             panelSidebarItems.AutoScroll = false;
             panelSidebarItems.OverlayScrollEnabled = true;
             panelSidebarItems.SizeChanged += (s, e) => LayoutSidebarButtons(false);
-            DpiChanged += (s, e) => BeginInvoke((Action)(() =>
-            {
-                if (!IsDisposed) RebuildSidebar();
-            }));
             panelSidebarItems.ScrollPositionChanged += (s, e) => LayoutSidebarButtons(false);
             var globals = new AntdUI.SelectItem[] {
                 new AntdUI.SelectItem(Localizer.GetRequiredString("App.Lang.Chinese"),"zh-CN"),
@@ -101,6 +87,7 @@ namespace XelLauncher.Forms
                 else
                     ApplyThemeSurfaces();
 
+                LayoutSidebarButtons(true);
                 PositionUpdateBadge();
                 LoadUpdateBadgeFromCache();
                 
@@ -127,6 +114,20 @@ namespace XelLauncher.Forms
                 PositionUpdateBadge();
                 PositionServerPayloadNotification();
             };
+            DpiChanged += (s, e) =>
+            {
+                StopSidebarReorderAnimation(false);
+                double scroll = panelSidebarItems.ScrollOffset / (double)e.DeviceDpiOld;
+                // BaseForm queues its own scaling pass. Restore dynamic bounds after that pass.
+                BeginInvoke(() =>
+                {
+                    if (IsDisposed || !IsHandleCreated) return;
+                    LayoutSidebarButtons(true);
+                    panelSidebarItems.SetScrollOffset((int)Math.Round(scroll * DeviceDpi));
+                    PositionUpdateBadge();
+                    PositionServerPayloadNotification();
+                });
+            };
         }
 
         protected override void Dispose(bool disposing)
@@ -134,6 +135,7 @@ namespace XelLauncher.Forms
             if (disposing)
             {
                 StopServerPayloadAutoUpdate();
+                StopSidebarReorderAnimation(false);
                 RemoveCloseCommandFilter();
                 _sidebarSelectionTimer?.Stop();
                 _sidebarSelectionTimer?.Dispose();
