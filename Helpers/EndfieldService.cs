@@ -418,6 +418,29 @@ namespace XelLauncher.Helpers
             return false;
         }
 
+        public async Task<(long? Download, long? Reserve)> EstimateInstallAsync(string path)
+        {
+            var manager = _preset.GameManager;
+            var installer = _preset.GameInstaller;
+            if (manager == null || installer == null) return default;
+
+            manager.SetGamePath(path);
+            var token = Guid.NewGuid();
+            manager.InitAsync(in token, out var init);
+            if (await init.AsTask<int>().ConfigureAwait(false) != 0) return default;
+            // Use the installer snapshot so total and cached bytes refer to the same version.
+            if (manager is HgGameManager hg) return HgGameMaintenance.EstimatePackage(hg);
+            manager.IsGameInstalled(out bool installed);
+            var kind = installed ? GameInstallerKind.Update : GameInstallerKind.Install;
+            installer.GetGameSizeAsync(kind, in token, out var size);
+            long total = await size.AsTask<long>().ConfigureAwait(false);
+            if (total <= 0) return default;
+            installer.GetGameDownloadedSizeAsync(kind, in token, out var cached);
+            long remaining = total - Math.Clamp(await cached.AsTask<long>().ConfigureAwait(false), 0, total);
+            // Allow one package's worth of workspace for extraction or patching.
+            return (remaining, checked(remaining + total));
+        }
+
         /// <summary>
         /// 下载并安装/更新游戏。
         /// onProgress 参数：(状态, 已下载字节数, 总字节数)

@@ -321,18 +321,101 @@ namespace XelLauncher.Forms
             RefreshPreloadButton();
         }
 
-        private void InstallOrUpdateGame()
+        private bool _checkingDownload;
+
+        private static string FormatDownloadSpace(long? bytes)
         {
+            if (bytes is not long value) return Localizer.GetRequiredString("App.Game.Space.Unknown");
+            string[] units = ["B", "KB", "MB", "GB", "TB"];
+            double amount = value;
+            int unit = 0;
+            while (amount >= 1024 && unit < units.Length - 1)
+            {
+                amount /= 1024;
+                unit++;
+            }
+            return $"{amount:N2} {units[unit]}";
+        }
+
+        private async Task<(DialogResult Result, string Path)> ConfirmDownloadAsync(string path)
+        {
+            var icon = _game.IconName;
+            var state = _gameState;
+            _checkingDownload = true;
+            GameStart.Enabled = false;
+            GameStart.Text = Localizer.GetRequiredString("App.Game.Install.Init");
+            try
+            {
+                long? download = null, reserve = null, free = null;
+                try
+                {
+                    (download, reserve) = await Task.Run(async () =>
+                    {
+                        using var service = new EndfieldService(icon);
+                        return await service.EstimateInstallAsync(path);
+                    });
+                }
+                catch (Exception ex) { LogHelper.Log($"Download estimate failed: {ex.Message}"); }
+                try
+                {
+                    free = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(path))!).AvailableFreeSpace;
+                }
+                catch (Exception ex) { LogHelper.Log($"Disk space lookup failed: {ex.Message}"); }
+
+                if (IsDisposed || !IsHandleCreated || icon != _game.IconName || state != _gameState)
+                    return (DialogResult.Cancel, path);
+                var title = Localizer.GetRequiredString(state == GameState.NotInstalled
+                    ? "App.Game.Install" : "App.Game.Update");
+                int available = Math.Min(_overview.ClientSize.Width, Screen.FromControl(_overview).WorkingArea.Width);
+                using var content = new DownloadConfirmation(title, path, download, reserve, free,
+                    state == GameState.NotInstalled, available * 96 / _overview.DeviceDpi - 40);
+                var result = AntdUI.Modal.open(new AntdUI.Modal.Config(_overview, content)
+                {
+                    OkText = null,
+                    CancelText = null,
+                    BtnHeight = 0,
+                    MaskClosable = false,
+                    CloseIcon = false
+                });
+                return (result, content.SelectedPath);
+            }
+            finally
+            {
+                _checkingDownload = false;
+                if (!IsDisposed && IsHandleCreated) RefreshGameStartButton();
+            }
+        }
+
+        private async Task InstallOrUpdateGameAsync()
+        {
+            if (_checkingDownload) return;
             var cfg = ConfigHelper.Load();
             var entry = cfg.Games.Find(g => g.IconName == _game.IconName);
             string path = entry?.RootPath ?? _game.RootPath;
 
-            if (string.IsNullOrEmpty(path))
+            bool selectPath = string.IsNullOrEmpty(path);
+            if (selectPath)
             {
                 path = Helpers.DialogHelper.BrowseFolder(
                     _overview?.IsHandleCreated == true ? _overview.Handle : IntPtr.Zero,
                     Localizer.GetRequiredString("App.Game.SelectInstallDir"));
                 if (path == null) return;
+            }
+
+            if (_gameState != GameState.Paused && GameUpdateManager.Find(path) == null)
+            {
+                while (true)
+                {
+                    var choice = await ConfirmDownloadAsync(path);
+                    if (choice.Result == DialogResult.OK) break;
+                    if (choice.Result != DialogResult.Retry) return;
+                    path = choice.Path;
+                    selectPath = true;
+                }
+            }
+
+            if (selectPath)
+            {
                 var cfg2 = ConfigHelper.Load();
                 var e2 = cfg2.Games.Find(g => g.IconName == _game.IconName);
                 if (e2 != null)
@@ -1011,7 +1094,7 @@ namespace XelLauncher.Forms
             if (SupportsGameManagement &&
                 (_gameState == GameState.NotInstalled || _gameState == GameState.HasUpdate || _gameState == GameState.Paused))
             {
-                InstallOrUpdateGame();
+                await InstallOrUpdateGameAsync();
                 return;
             }
 

@@ -1350,34 +1350,51 @@ namespace XelLauncher.Forms
                 var title = Localizer.GetRequiredString("App.GameSetting.Uninstall");
                 var prompt = string.Format(Localizer.GetRequiredString("App.GameSetting.UninstallPrompt"),
                     plan.Channels);
-                var dialogFont = Font;
-                using var panel = new System.Windows.Forms.Panel
+                // Lay out in 96-DPI units so text measurements and control bounds scale together.
+                using var graphics = _overview.CreateGraphics();
+                float scale = graphics.DpiX / 96F;
+                int available = Math.Min(_overview.ClientSize.Width, Screen.FromControl(_overview).WorkingArea.Width);
+                int dialogWidth = Math.Clamp((int)(available / scale) - 48, 360, 560);
+                int margin = dialogWidth < 480 ? 20 : 32;
+                int width = dialogWidth - 2 * margin;
+                using var dialogFont = new Font("Microsoft YaHei UI", 11F);
+                int TextHeight(string text, int space) => (int)Math.Ceiling(TextRenderer.MeasureText(
+                    graphics, text, dialogFont, new Size((int)(space * scale), int.MaxValue),
+                    TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height / scale);
+                using var panel = new UserControl
                 {
-                    Width = 400, BackColor = Color.Transparent, Font = dialogFont
+                    Width = width + 2 * margin, Font = dialogFont,
+                    BackColor = AntdUI.Config.IsDark ? AppTheme.DarkBackground : Color.FromArgb(250, 252, 255)
                 };
+                panel.SuspendLayout();
+                DialogSection.AddHeader(panel, title, margin, width, showMark: false, titleSize: 13.5F);
                 var warning = new AntdUI.Label
                 {
                     Text = prompt, Font = dialogFont, TextMultiLine = true,
-                    TextAlign = ContentAlignment.MiddleLeft, Width = panel.Width,
-                    Height = TextRenderer.MeasureText(prompt, dialogFont, new Size(panel.Width, int.MaxValue),
-                        TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height + 6
+                    Location = new Point(margin, 72), TextAlign = ContentAlignment.MiddleLeft, Width = width,
+                    Height = TextHeight(prompt, width) + 8
                 };
                 panel.Controls.Add(warning);
-                panel.Height = warning.Bottom + 4;
+                var linksText = Localizer.GetRequiredString("App.GameSetting.CleanLinks");
                 var cleanLinks = new AntdUI.Checkbox
                 {
-                    Text = Localizer.GetRequiredString("App.GameSetting.CleanLinks"),
-                    Font = dialogFont, Top = panel.Height, Width = panel.Width, Height = 32,
+                    Text = linksText, Font = dialogFont, Left = margin, Top = warning.Bottom + 8,
+                    Width = width, Height = Math.Max(36, TextHeight(linksText, width - 36) + 12),
                     ForeColor = AntdUI.Config.IsDark ? Color.FromArgb(190, 190, 190) : Color.FromArgb(80, 80, 80)
                 };
                 panel.Controls.Add(cleanLinks);
                 cleanLinks.Visible = plan.Runtimes.Length > 0;
-                if (plan.Runtimes.Length > 0)
-                    panel.Height = cleanLinks.Bottom;
-                if (AntdUI.Modal.open(new AntdUI.Modal.Config(_overview, title, panel)
+                int footer = (plan.Runtimes.Length > 0 ? cleanLinks.Bottom : warning.Bottom) + 24;
+                panel.Height = footer + DialogSection.ActionAreaHeight;
+                using var actionFont = new Font(dialogFont.FontFamily, 10F);
+                DialogSection.AddActions(panel, margin, title, actionFont);
+                panel.AutoScaleDimensions = new SizeF(96, 96);
+                panel.AutoScaleMode = AutoScaleMode.Dpi;
+                panel.ResumeLayout(true);
+                if (AntdUI.Modal.open(new AntdUI.Modal.Config(_overview, panel)
                     {
-                        Font = dialogFont,
-                        OkText = title, CancelText = Localizer.GetRequiredString("Cancel"), Width = 480
+                        OkText = null, CancelText = null, BtnHeight = 0,
+                        MaskClosable = false, CloseIcon = false
                     }) != DialogResult.OK) return;
 
                 try

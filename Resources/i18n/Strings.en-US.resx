@@ -261,6 +261,16 @@
   <data name="App.Game.Install.Completed" xml:space="preserve">
     <value>Completed</value>
   </data>
+  <data name="App.Game.Space.Path" xml:space="preserve"><value>Installation folder</value></data>
+  <data name="App.Game.Space.Download" xml:space="preserve"><value>Download size</value></data>
+  <data name="App.Game.Space.Reserve" xml:space="preserve"><value>Estimated space needed</value></data>
+  <data name="App.Game.Space.Free" xml:space="preserve"><value>Available space</value></data>
+  <data name="App.Game.Space.Unknown" xml:space="preserve">
+    <value>Unavailable</value>
+  </data>
+  <data name="App.Game.Space.Low" xml:space="preserve">
+    <value>Space may be insufficient. Continue anyway?</value>
+  </data>
   <data name="App.Game.Install.Init" xml:space="preserve">
     <value>Initializing...</value>
   </data>

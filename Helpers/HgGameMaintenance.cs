@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using Hi3Helper.Hypergryph.Core.Management.Api;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -129,6 +131,27 @@ namespace Hi3Helper.Hypergryph.Core.Management
             if (string.IsNullOrWhiteSpace(url))
                 throw new InvalidOperationException("完整包信息中缺少游戏校验资源地址");
             return url;
+        }
+
+        [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "CaptureInstallPackage")]
+        private static extern (List<HgPack> Packs, bool IsDelta, string PatchUrl, string Key, string ResourceUrl)
+            CaptureInstallPackage(HgGameManager manager, string gamePath);
+
+        internal static (long? Download, long? Reserve) EstimatePackage(HgGameManager manager)
+        {
+            manager.GetGamePath(out var path);
+            var directory = PluginPaths.In(path, "downloads");
+            long total = 0, remaining = 0;
+            foreach (var pack in CaptureInstallPackage(manager, path).Packs)
+            {
+                if (!long.TryParse(pack.PackageSize, out long size) || size <= 0) return default;
+                var name = Path.GetFileName(new Uri(pack.Url!).LocalPath);
+                var file = new FileInfo(Path.Combine(directory, name));
+                if (!file.Exists) file = new FileInfo(file.FullName + ".tmp");
+                total = checked(total + size);
+                remaining += file.Exists ? Math.Max(0, size - file.Length) : size;
+            }
+            return (remaining, checked(remaining + total));
         }
 
         [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "InitAsyncInner")]

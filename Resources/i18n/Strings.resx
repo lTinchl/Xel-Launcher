@@ -261,6 +261,16 @@
   <data name="App.Game.Install.Completed" xml:space="preserve">
     <value>完成</value>
   </data>
+  <data name="App.Game.Space.Path" xml:space="preserve"><value>游戏安装路径</value></data>
+  <data name="App.Game.Space.Download" xml:space="preserve"><value>待下载大小</value></data>
+  <data name="App.Game.Space.Reserve" xml:space="preserve"><value>预计需预留空间</value></data>
+  <data name="App.Game.Space.Free" xml:space="preserve"><value>磁盘剩余空间</value></data>
+  <data name="App.Game.Space.Unknown" xml:space="preserve">
+    <value>暂时无法获取</value>
+  </data>
+  <data name="App.Game.Space.Low" xml:space="preserve">
+    <value>磁盘空间可能不足，仍要继续吗？</value>
+  </data>
   <data name="App.Game.Install.Init" xml:space="preserve">
     <value>初始化...</value>
   </data>

@@ -109,20 +109,6 @@ namespace XelLauncher.Forms
             };
             Controls.Add(content);
 
-            var titleMark = new Panel
-            {
-                Location = new Point(margin, 18),
-                Size = new Size(4, 22),
-                BackColor = accent,
-            };
-            var title = new AntdUI.Label
-            {
-                Text = Localizer.GetRequiredString("App.Skyland.ConfigTitle"),
-                Location = new Point(margin + 12, 14),
-                Size = new Size(200, 32),
-                Font = new Font("Microsoft YaHei UI", 12F, FontStyle.Bold),
-                ForeColor = normalText,
-            };
             var btnDoc = new AntdUI.Button
             {
                 Text = Localizer.GetRequiredString("App.Skyland.Document"),
@@ -133,13 +119,6 @@ namespace XelLauncher.Forms
                 Radius = 6,
             };
             btnDoc.Click += (s, e) => BrowserLauncher.Open("https://github.com/lTinchl/skyland-auto-sign");
-
-            var divider = new AntdUI.Divider
-            {
-                Location = new Point(margin, 54),
-                Size = new Size(contentWidth, 1),
-                Thickness = 1F,
-            };
 
             var lblSign = new AntdUI.Label
             {
@@ -187,14 +166,8 @@ namespace XelLauncher.Forms
                 ForeColor = subtleText,
             };
 
-            var lblToken = new AntdUI.Label
-            {
-                Text = Localizer.GetRequiredString("App.Skyland.Token"),
-                Location = new Point(margin + 2, 82),
-                Size = new Size(140, 28),
-                Font = new Font("Microsoft YaHei UI", 9.5F),
-                ForeColor = normalText,
-            };
+            var lblToken = DialogSection.CreateLabel(Localizer.GetRequiredString("App.Skyland.Token"),
+                new Rectangle(margin + 2, 82, 140, 28), normalText);
             var lblTokenHint = new AntdUI.Label
             {
                 Text = Localizer.GetRequiredString("App.Skyland.TokenHint"),
@@ -385,10 +358,8 @@ namespace XelLauncher.Forms
                 _logScrollBar.Visible = false;
             };
 
-            content.Controls.Add(titleMark);
-            content.Controls.Add(title);
+            DialogSection.AddHeader(content, Localizer.GetRequiredString("App.Skyland.ConfigTitle"), margin, contentWidth);
             content.Controls.Add(btnDoc);
-            content.Controls.Add(divider);
             content.Controls.Add(lblToken);
             content.Controls.Add(lblTokenHint);
             content.Controls.Add(_inputToken);
