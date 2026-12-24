@@ -113,6 +113,7 @@ namespace XelLauncher.Helpers
         {
             foreach (var entry in config.Games.Where(g => SharedRootManager.PathsEqual(g.RootPath, root)))
             {
+                config.GameStatusCache.Remove(entry.IconName);
                 entry.RootPath = "";
                 entry.LocalVersion = "";
                 entry.IndependentChannelClient = false;

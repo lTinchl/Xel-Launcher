@@ -133,11 +133,12 @@ namespace XelLauncher.Forms
 
         private async Task<bool> CheckGameStatusAsync()
         {
+            if (IsDisposed || Disposing) return false;
+            var path = GetConfiguredGamePath();
             if (!SupportsGameManagement)
             {
                 try
                 {
-                    var path = GetConfiguredGamePath();
                     if (!string.IsNullOrWhiteSpace(path))
                         await Task.Run(() => SharedRootManager.ResolveAndPersist(
                             _game.IconName, path, detectBaseChannel: true));
@@ -147,18 +148,28 @@ namespace XelLauncher.Forms
                 }
                 catch { return false; }
             }
+            bool missingPath = string.IsNullOrWhiteSpace(path);
+            if (missingPath)
+            {
+                _activeUpdate = null;
+                _preloadCompleted = false;
+                _gameState = GameState.NotInstalled;
+                RefreshGameStartButton();
+                RefreshGameInfoBadge();
+            }
+
             try { _service = new EndfieldService(_game.IconName); }
             catch { return false; }
 
             _ = RefreshRemoteCoverAsync();
             _ = RefreshLauncherNoticeAsync();
+            if (missingPath) return true;
 
             try
             {
-                var currentPath = GetConfiguredGamePath();
-                if (_gameState == GameState.Repairing || GameRepairManager.IsRepairing(currentPath))
+                if (_gameState == GameState.Repairing || GameRepairManager.IsRepairing(path))
                 {
-                    _repairingPath = currentPath;
+                    _repairingPath = path;
                     _gameState = GameState.Repairing;
                     if (IsHandleCreated)
                         BeginInvoke(() => RefreshGameStartButton());
@@ -166,13 +177,11 @@ namespace XelLauncher.Forms
                 }
 
                 var cfg = ConfigHelper.Load();
-                var entry = cfg.Games.Find(g => g.IconName == _game.IconName);
-                string path = entry?.RootPath ?? _game.RootPath;
-                if (string.IsNullOrEmpty(path)) return false;
                 var token = _coverCts.Token;
                 var operationTarget = await Task.Run(() => SharedRootManager.ResolveMaintenanceTarget(
                     _game.IconName, path, allowUninstalledTarget: true), token);
-                if (token.IsCancellationRequested || IsDisposed) return false;
+                if (token.IsCancellationRequested || IsDisposed ||
+                    !IsSameInstallPath(path, GetConfiguredGamePath())) return false;
                 var effectiveIconName = operationTarget.EffectiveIconName;
 
                 var activeUpdate = GameUpdateManager.Find(path);
@@ -199,7 +208,8 @@ namespace XelLauncher.Forms
                     using var statusService = new EndfieldService(effectiveIconName);
                     return await statusService.CheckStatusAsync(path, token).ConfigureAwait(false);
                 }, token);
-                if (status == null || token.IsCancellationRequested || IsDisposed) return false;
+                if (status == null || token.IsCancellationRequested || IsDisposed ||
+                    !IsSameInstallPath(path, GetConfiguredGamePath())) return false;
 
                 activeUpdate = GameUpdateManager.Find(path);
                 if (activeUpdate != null)
@@ -230,6 +240,8 @@ namespace XelLauncher.Forms
                 // Disk flushes and config lock contention must not block the UI.
                 await Task.Run(() => ConfigHelper.Update(cfgToUpdate =>
                 {
+                    var entryToUpdate = cfgToUpdate.Games.Find(g => g.IconName == _game.IconName);
+                    if (!IsSameInstallPath(path, entryToUpdate?.RootPath)) return;
                     cfgToUpdate.GameStatusCache[_game.IconName] = new CachedGameStatus
                     {
                         IsInstalled = status.IsInstalled,
@@ -241,7 +253,6 @@ namespace XelLauncher.Forms
                         PreloadVersion = preloadVersion,
                         InstallPath = path
                     };
-                    var entryToUpdate = cfgToUpdate.Games.Find(g => g.IconName == _game.IconName);
                     if (entryToUpdate != null && !string.IsNullOrEmpty(status.LocalVersion))
                         entryToUpdate.LocalVersion = status.LocalVersion;
                 }), token);
