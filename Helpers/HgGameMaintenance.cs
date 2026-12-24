@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
-using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Hi3Helper.Hypergryph.Shared;
@@ -108,20 +108,35 @@ namespace Hi3Helper.Hypergryph.Core.Management
             ArgumentNullException.ThrowIfNull(httpClient);
             ArgumentNullException.ThrowIfNull(manager);
 
-            var resourceUrl = TryGetResourceBaseUrl(manager, installPath);
+            var resourceUrl = await GetVerificationUrlAsync(manager, installPath, ct).ConfigureAwait(false);
             var repairer = new HgGameRepairer(httpClient, resourceUrl, installPath);
             await repairer.StartRepairAsync(progress, report, ct).ConfigureAwait(false);
         }
 
-        private static string TryGetResourceBaseUrl(HgGameManager manager, string installPath)
+        // Match the manual verification flow in Hypergryph v1.3.3. A normal
+        // version check can return a delta and never fills the full URL cache.
+        internal static async Task<string> GetVerificationUrlAsync(
+            HgGameManager manager, string installPath, CancellationToken ct)
         {
-            var method = typeof(HgGameManager).GetMethod(
-                "GetFullResourceBaseUrl",
-                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-            if (method == null)
-                return null;
-            return method.Invoke(manager, new object[] { installPath }) as string;
+            ct.ThrowIfCancellationRequested();
+            int result = await InitAsyncInner(manager, true, ct, requestFullPackage: true,
+                expectedGamePath: installPath).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            if (result != 0)
+                throw new InvalidOperationException($"获取游戏完整包信息失败（返回码 {result}）");
+
+            var url = GetFullResourceBaseUrl(manager, installPath);
+            if (string.IsNullOrWhiteSpace(url))
+                throw new InvalidOperationException("完整包信息中缺少游戏校验资源地址");
+            return url;
         }
+
+        [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "InitAsyncInner")]
+        private static extern Task<int> InitAsyncInner(HgGameManager manager, bool forceInit,
+            CancellationToken token, bool requestFullPackage, string expectedGamePath);
+
+        [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "GetFullResourceBaseUrl")]
+        private static extern string GetFullResourceBaseUrl(HgGameManager manager, string gamePath);
 
         private static bool DirectoryHasEntries(string path) =>
             Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any();
