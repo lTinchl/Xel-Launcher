@@ -121,11 +121,6 @@ namespace XelLauncher.Helpers
             return local != null && remote != null && local >= remote;
         }
 
-        public async Task<string> GetClientCoverImageUrlAsync(CancellationToken ct = default)
-        {
-            return await GetClientMainBackgroundImageUrlAsync(ct).ConfigureAwait(false);
-        }
-
         public async Task<LauncherNoticeContent> GetLauncherNoticeContentAsync(CancellationToken ct = default)
         {
             if (!TryGetMediaApiConfig(_iconName, out var webApiUrl, out var appCode, out var channel,
@@ -200,7 +195,7 @@ namespace XelLauncher.Helpers
             }
         }
 
-        private async Task<string> GetClientMainBackgroundImageUrlAsync(CancellationToken ct)
+        public async Task<(string Image, string Video)?> GetClientBackgroundAsync(CancellationToken ct)
         {
             if (!TryGetMediaApiConfig(_iconName, out var webApiUrl, out var appCode, out var channel,
                     out var subChannel, out var seq, out var language))
@@ -254,10 +249,9 @@ namespace XelLauncher.Helpers
                         mainBgImage.ValueKind != JsonValueKind.Object)
                         continue;
 
-                    if (!mainBgImage.TryGetProperty("url", out var urlElement)) continue;
-
-                    var url = urlElement.GetString();
-                    if (IsLikelyImageUrl(url)) return url;
+                    var url = mainBgImage.TryGetProperty("url", out var u) && u.ValueKind == JsonValueKind.String ? u.GetString() : null;
+                    var video = mainBgImage.TryGetProperty("video_url", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+                    return (IsLikelyImageUrl(url) ? url : null, video);
                 }
             }
             catch (Exception ex)
@@ -265,7 +259,7 @@ namespace XelLauncher.Helpers
                 if (ex is OperationCanceledException)
                     return null;
 
-                LogHelper.LogError(ex, $"EndfieldService.GetClientMainBackgroundImageUrlAsync({_iconName})");
+                LogHelper.LogError(ex, $"EndfieldService.GetClientBackgroundAsync({_iconName})");
             }
 
             return null;

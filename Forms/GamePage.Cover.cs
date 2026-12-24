@@ -48,6 +48,7 @@ namespace XelLauncher.Forms
                 image = GameCoverCache.TryLoadImage(path);
             }
             ApplyCoverImage(image, path);
+            SetVideoUrl(_videoUrl);
         }
 
         private bool HasCustomBackground =>
@@ -75,6 +76,7 @@ namespace XelLauncher.Forms
             _subBtns.Add(CreateAddCustomToolButton());
 
             Controls.Add(pb);
+            BuildMediaSwitch();
             BuildGameInfoBadge();
             _coverPictureBox.Controls.Add(panelLaunch);
             var preferences = ConfigHelper.Load();
@@ -171,7 +173,11 @@ namespace XelLauncher.Forms
                 if (service == null) return;
 
                 LogHelper.Log($"Refreshing client cover: {_game.IconName}");
-                var imageUrl = await service.GetClientCoverImageUrlAsync(token);
+                var media = await service.GetClientBackgroundAsync(token);
+                if (token.IsCancellationRequested || IsDisposed || media == null) return;
+                SetVideoUrl(media.Value.Video);
+                GameCoverCache.SaveVideoUrl(_game.IconName, _videoUrl);
+                var imageUrl = media.Value.Image;
                 if (string.IsNullOrEmpty(imageUrl))
                 {
                     LogHelper.Log($"Client cover URL empty: {_game.IconName}");

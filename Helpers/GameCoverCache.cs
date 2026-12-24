@@ -222,6 +222,7 @@ namespace XelLauncher.Helpers
                     return false;
 
                 if (!archiveBackfillNeeded &&
+                    File.Exists(Path.Combine(dir, "video.url.txt")) &&
                     !string.IsNullOrEmpty(cachedPath) &&
                     string.Equals(
                         ReadCoverRefreshStamp(dir),
@@ -565,6 +566,64 @@ namespace XelLauncher.Helpers
             {
                 return false;
             }
+        }
+
+        public static string LoadVideoUrl(string iconName)
+        {
+            try
+            {
+                var path = Path.Combine(GetGameCoverDir(iconName), "video.url.txt");
+                return File.Exists(path) ? File.ReadAllText(path) : null;
+            }
+            catch (Exception ex) { LogHelper.LogError(ex, "LoadVideoUrl"); return null; }
+        }
+
+        public static void SaveVideoUrl(string iconName, string url)
+        {
+            try
+            {
+                var dir = GetGameCoverDir(iconName);
+                Directory.CreateDirectory(dir);
+                File.WriteAllText(Path.Combine(dir, "video.url.txt"), url ?? "");
+            }
+            catch (Exception ex) { LogHelper.LogError(ex, "SaveVideoUrl"); }
+        }
+
+        public static async Task<string> DownloadVideoAsync(string iconName, string url, CancellationToken token)
+        {
+            var dir = GetGameCoverDir(iconName);
+            Directory.CreateDirectory(dir);
+            var path = Path.Combine(dir, $"promo-{HashUrl(url)}.mp4");
+            if (File.Exists(path)) return path;
+            var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(TimeSpan.FromMinutes(5));
+            var ct = timeout.Token;
+            using var response = await Client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            const int limit = 512 * 1024 * 1024;
+            if (response.Content.Headers.ContentLength > limit) throw new InvalidDataException();
+            try
+            {
+                await using var input = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+                await using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true))
+                {
+                    var buffer = new byte[81920];
+                    await input.ReadExactlyAsync(buffer.AsMemory(0, 12), ct).ConfigureAwait(false);
+                    if (!buffer.AsSpan(4, 4).SequenceEqual("ftyp"u8)) throw new InvalidDataException("Invalid MP4");
+                    await output.WriteAsync(buffer.AsMemory(0, 12), ct).ConfigureAwait(false);
+                    int count;
+                    while ((count = await input.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+                    {
+                        if (output.Position + count > limit) throw new InvalidDataException();
+                        await output.WriteAsync(buffer.AsMemory(0, count), ct).ConfigureAwait(false);
+                    }
+                }
+                ct.ThrowIfCancellationRequested();
+                File.Move(temp, path, true);
+                return path;
+            }
+            finally { File.Delete(temp); }
         }
 
         private static string GetGameCoverDir(string iconName)

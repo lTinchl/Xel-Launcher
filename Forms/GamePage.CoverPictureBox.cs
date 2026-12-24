@@ -134,10 +134,17 @@ namespace XelLauncher.Forms
                 base.OnPaintBackground(pevent);
         }
 
+        internal Bitmap VideoFrame;
+
         protected override void OnPaint(PaintEventArgs e)
         {
             if (Image == null) return;
             var g = e.Graphics;
+            if (VideoFrame != null)
+            {
+                g.DrawImageUnscaled(VideoFrame, 0, 0);
+                return;
+            }
             EnsureRenderCache();
             g.Clear(Color.Black);
             g.CompositingQuality = CompositingQuality.HighSpeed;
