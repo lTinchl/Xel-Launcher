@@ -51,6 +51,11 @@ namespace XelLauncher
         private Rectangle _tabUnderlineFrom;
         private Rectangle _tabUnderlineTarget;
         private bool _tabUnderlineInitialized;
+        private const int PersonalizationTab = 3;
+        private const int ArchiveRow = 12;
+        private const int GameDataRow = 13;
+        private readonly AntdUI.Button _btnPersonalization = new();
+        private int _selectedTab;
         private Panel _tabBar;
         private Control _tabUnderline;
         private AntdUI.Label _settingTitle;
@@ -150,6 +155,7 @@ namespace XelLauncher
             {
                 if (IsHandleCreated) BeginInvoke(RefreshSettingsLayout);
             };
+            _btnPersonalization.Click += (s, e) => ShowPanel(PersonalizationTab);
             btnSoftware.Click += (s, e) => ShowPanel(0);
             btnLog.Click += (s, e) => ShowPanel(1);
             btnUpdate.Click += (s, e) => ShowPanel(2);
@@ -225,7 +231,7 @@ namespace XelLauncher
 
         private void AddGameDataOption()
         {
-            const int row = 13;
+            const int row = GameDataRow;
             tableSoftware.RowCount++;
             tableSoftware.RowStyles.Add(new RowStyle(SizeType.Absolute, 46F));
             foreach (Control control in tableSoftware.Controls)
@@ -270,21 +276,20 @@ namespace XelLauncher
             while (tableSoftware.RowStyles.Count < tableSoftware.RowCount)
                 tableSoftware.RowStyles.Add(new RowStyle(SizeType.Absolute, 46F));
 
-            const int archiveOptionRow = 12;
             foreach (Control option in tableSoftware.Controls)
             {
-                if (tableSoftware.GetRow(option) >= archiveOptionRow)
+                if (tableSoftware.GetRow(option) >= ArchiveRow)
                     tableSoftware.SetRow(option, tableSoftware.GetRow(option) + 1);
             }
 
-            tableSoftware.RowStyles[archiveOptionRow].SizeType = SizeType.Absolute;
-            tableSoftware.RowStyles[archiveOptionRow].Height = 46F;
+            tableSoftware.RowStyles[ArchiveRow].SizeType = SizeType.Absolute;
+            tableSoftware.RowStyles[ArchiveRow].Height = 46F;
             tableSoftware.RowStyles[13].SizeType = SizeType.Absolute;
             tableSoftware.RowStyles[13].Height = 46F;
             tableSoftware.RowStyles[14].SizeType = SizeType.Absolute;
             tableSoftware.RowStyles[14].Height = 20F;
-            tableSoftware.Controls.Add(_archiveLauncherImagesLabel, 0, archiveOptionRow);
-            tableSoftware.Controls.Add(_archiveLauncherImagesSwitch, 1, archiveOptionRow);
+            tableSoftware.Controls.Add(_archiveLauncherImagesLabel, 0, ArchiveRow);
+            tableSoftware.Controls.Add(_archiveLauncherImagesSwitch, 1, ArchiveRow);
         }
 
         private void HideInternalUiOptions()
@@ -1047,6 +1052,7 @@ namespace XelLauncher
                 panelRight.Controls.Add(_tabBar);
                 _tabBar.Controls.Add(_settingTitle);
                 _tabBar.Controls.Add(btnSoftware);
+                _tabBar.Controls.Add(_btnPersonalization);
                 _tabBar.Controls.Add(btnUpdate);
                 _tabBar.Controls.Add(btnLog);
                 _tabBar.Controls.Add(_tabUnderline);
@@ -1074,6 +1080,7 @@ namespace XelLauncher
 
             _tabBar.BackColor = surface;
             StyleTabButton(btnSoftware, L("App.Setting.Software"), normalText);
+            StyleTabButton(_btnPersonalization, L("App.Setting.Personalization"), normalText);
             StyleTabButton(btnUpdate, L("App.Setting.Update"), normalText);
             StyleTabButton(btnLog, L("App.Setting.Log"), normalText);
             _tabBar.BringToFront();
@@ -1096,6 +1103,9 @@ namespace XelLauncher
 
             LayoutTabButton(btnSoftware, x, y, softwareWidth);
             x += btnSoftware.Width + D(22);
+            var personalizationWidth = TextRenderer.MeasureText(_btnPersonalization.Text, _btnPersonalization.Font, Size.Empty, TextFormatFlags.NoPadding).Width + D(24);
+            LayoutTabButton(_btnPersonalization, x, y, personalizationWidth);
+            x += _btnPersonalization.Width + D(22);
             LayoutTabButton(btnUpdate, x, y, updateWidth);
             x += btnUpdate.Width + D(22);
             LayoutTabButton(btnLog, x, y, logWidth);
@@ -1131,6 +1141,8 @@ namespace XelLauncher
         {
             var normalText = AntdUI.Config.IsDark ? AppTheme.DarkForeground : Color.FromArgb(24, 28, 34);
             var subtleText = AntdUI.Config.IsDark ? AppTheme.DarkForegroundSecondary : Color.FromArgb(112, 118, 128);
+            _btnPersonalization.ForeColor = tab == PersonalizationTab ? normalText : subtleText;
+            _btnPersonalization.Font = new Font("Microsoft YaHei UI", 9.5F, tab == PersonalizationTab ? FontStyle.Bold : FontStyle.Regular);
             btnSoftware.ForeColor = tab == 0 ? normalText : subtleText;
             btnUpdate.ForeColor = tab == 2 ? normalText : subtleText;
             btnLog.ForeColor = tab == 1 ? normalText : subtleText;
@@ -1144,7 +1156,7 @@ namespace XelLauncher
         {
             if (_tabUnderline == null) return;
 
-            var active = scrollSoftware.Visible ? btnSoftware : panelUpdate.Visible ? btnUpdate : btnLog;
+            var active = _selectedTab switch { PersonalizationTab => _btnPersonalization, 1 => btnLog, 2 => btnUpdate, _ => btnSoftware };
             var textWidth = TextRenderer.MeasureText(active.Text, active.Font, Size.Empty, TextFormatFlags.NoPadding).Width;
             var underlineWidth = Math.Max(D(24), Math.Min(active.Width - D(14), (int)(textWidth * 0.72F)));
             _tabUnderlineTarget = new Rectangle(
@@ -1276,20 +1288,20 @@ namespace XelLauncher
         {
             if (_softwareCard == null) return;
             const int firstVisibleRow = 5;
-            var maxVisibleRow = firstVisibleRow - 1;
+            var personalization = _selectedTab == PersonalizationTab;
+            tableSoftware.SuspendLayout();
             foreach (Control control in tableSoftware.Controls)
             {
-                if (!control.Visible) continue;
                 var row = tableSoftware.GetRow(control);
                 if (row >= firstVisibleRow)
-                    maxVisibleRow = Math.Max(maxVisibleRow, row);
+                    control.Visible = row == ArchiveRow ? personalization : !personalization;
             }
 
             var fontHeight = label6.Font.Height;
             var switchHeight = fontHeight * 5 / 4;
             tableSoftware.ColumnStyles[1].Width = switchHeight * 9 / 5 + fontHeight;
             var rowHeight = fontHeight * 5 / 2;
-            for (int i = firstVisibleRow; i <= maxVisibleRow && i < tableSoftware.RowStyles.Count; i++)
+            for (int i = firstVisibleRow; i <= GameDataRow && i < tableSoftware.RowStyles.Count; i++)
             {
                 tableSoftware.RowStyles[i].SizeType = SizeType.Absolute;
                 tableSoftware.RowStyles[i].Height = rowHeight;
@@ -1302,9 +1314,15 @@ namespace XelLauncher
             tableSoftware.RowStyles[10].Height = _dualLaunchLabel.Height +
                 _dualLaunchDescription.Font.Height + _dualLaunchText.Margin.Vertical;
             var height = 0;
-            for (int i = firstVisibleRow; i <= maxVisibleRow; i++)
-                height += (int)tableSoftware.RowStyles[i].Height;
+            for (int i = firstVisibleRow; i <= GameDataRow; i++)
+            {
+                var style = tableSoftware.RowStyles[i];
+                if (i == ArchiveRow ? !personalization : personalization)
+                    style.Height = 0;
+                height += (int)style.Height;
+            }
             tableSoftware.Height = height;
+            tableSoftware.ResumeLayout();
             _dualLaunchText.Invalidate();
             _softwareCard.Height = tableSoftware.Height + _softwareCard.Padding.Top + _softwareCard.Padding.Bottom;
 
@@ -1454,7 +1472,10 @@ namespace XelLauncher
         }
         private void ShowPanel(int tab)
         {
-            scrollSoftware.Visible = tab == 0;
+            _selectedTab = tab;
+            scrollSoftware.Visible = tab is 0 or PersonalizationTab;
+            if (tab is 0 or PersonalizationTab)
+                LayoutSoftwareRows();
             panelLog.Visible = tab == 1;
             panelUpdate.Visible = tab == 2;
             UpdateTopTabState(tab);

@@ -760,6 +760,9 @@
   <data name="App.Setting.MinimizeToTray" xml:space="preserve">
     <value>最小化到托盘</value>
   </data>
+  <data name="App.Setting.Personalization" xml:space="preserve">
+    <value>个性化</value>
+  </data>
   <data name="App.Setting.Software" xml:space="preserve">
     <value>常规</value>
   </data>

@@ -760,6 +760,9 @@
   <data name="App.Setting.MinimizeToTray" xml:space="preserve">
     <value>Minimize to Tray</value>
   </data>
+  <data name="App.Setting.Personalization" xml:space="preserve">
+    <value>Personalization</value>
+  </data>
   <data name="App.Setting.Software" xml:space="preserve">
     <value>Software</value>
   </data>
