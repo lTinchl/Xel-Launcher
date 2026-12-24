@@ -267,7 +267,6 @@ namespace XelLauncher.Helpers
                     if (auxiliaryReconciled)
                     {
                         marker.UpdatedAtUtc = DateTimeOffset.UtcNow;
-                        WriteMarkerAtomic(runtimePath, marker);
                         LogPersistentResourceResult(
                             resolution, auxiliaryCounters);
                     }
@@ -279,6 +278,7 @@ namespace XelLauncher.Helpers
                         .ConfigureAwait(false);
                     if (health != LinkedRuntimeHealth.Invalid)
                     {
+                        WriteMarkerAtomic(runtimePath, marker);
                         var fastResult = CreateResult(
                             runtimePath, health, marker,
                             skippedFileCount: marker.Files.Count(file =>
@@ -334,13 +334,13 @@ namespace XelLauncher.Helpers
                     marker, resolution);
                 RuntimeMarker updatedMarker;
                 ReconcileCounters counters;
-                if (markerMatchesIdentity && Directory.Exists(runtimePath))
+                if (Directory.Exists(runtimePath))
                 {
                     onProgress?.Invoke("正在增量更新共享运行环境...");
                     (updatedMarker, counters) = await ReconcileAsync(
                             resolution,
                             runtimePath,
-                            marker,
+                            markerMatchesIdentity ? marker : null,
                             baseManifest,
                             targetManifest,
                             payloadState,
@@ -371,6 +371,7 @@ namespace XelLauncher.Helpers
                     throw new InvalidDataException(
                         "Linked Runtime 创建后未通过必要文件检查。");
 
+                WriteMarkerAtomic(runtimePath, updatedMarker);
                 var result = new LinkedRuntimeResult
                 {
                     RuntimePath = runtimePath,
@@ -405,7 +406,7 @@ namespace XelLauncher.Helpers
             {
                 MarkRuntimeFailure(resolution, runtimePath);
                 LogHelper.LogError(ex,
-                    $"Linked Runtime failed; fallback required | " +
+                    $"Linked Runtime failed | " +
                     $"GameId={resolution?.GameId} | SharedRoot={resolution?.RootPath} | " +
                     $"BaseChannel={resolution?.Base?.Channel} | " +
                     $"TargetChannel={resolution?.Target?.Channel} | " +
@@ -418,7 +419,7 @@ namespace XelLauncher.Helpers
             }
         }
 
-        public static Task PrepareSharedRootForMutationAsync(
+        public static async Task PrepareSharedRootForMutationAsync(
             string effectiveIconName,
             string rootPath,
             SharedRootMutationKind mutationKind,
@@ -429,18 +430,17 @@ namespace XelLauncher.Helpers
             if (resolution.Mode != SharedRootMode.Shared ||
                 resolution.Base == null)
             {
-                return Task.CompletedTask;
+                return;
             }
 
             if (mutationKind == SharedRootMutationKind.Preload)
             {
                 // Preload files are not part of the installed full-package
                 // manifest and mutable/temp paths are never hard-linked.
-                return Task.CompletedTask;
+                return;
             }
 
             var detached = 0;
-            var invalidRuntimesRemoved = 0;
             var runtimeChannels = resolution.ConfiguredChannels
                 .Select(channel => channel.Channel)
                 .Concat(resolution.State?.LinkedRuntimes?
@@ -466,16 +466,13 @@ namespace XelLauncher.Helpers
                 if (!MarkerMatchesSharedRoot(marker, resolution) ||
                     !HasValidMarkerFileList(marker, runtimePath))
                 {
-                    // A corrupt/missing marker cannot tell us which entries are
-                    // shared. Removing this deterministic internal runtime is a
-                    // metadata-safe way to guarantee the formal updater cannot
-                    // write through an undiscovered hard link.
-                    DeleteInternalDirectory(
-                        runtimePath, Path.GetDirectoryName(runtimePath)!);
-                    invalidRuntimesRemoved++;
-                    continue;
+                    throw new InvalidDataException(
+                        $"运行目录标记无效，已保留文件。请先启动对应渠道修复：{runtimePath}");
                 }
 
+                if (definition.Family == GameFamily.Arknights)
+                    detached += await IsolatePersistentFilesAsync(
+                        runtimePath, false, cancellationToken).ConfigureAwait(false);
                 foreach (var file in marker.Files.Where(file =>
                              file.StorageKind == LinkedRuntimeStorageKind.HardLink))
                 {
@@ -489,7 +486,7 @@ namespace XelLauncher.Helpers
                     var mustDetach = mutationKind is
                         SharedRootMutationKind.Repair or
                         SharedRootMutationKind.InstallOrUpdate;
-                    if (!mustDetach) continue;
+                    if (!mustDetach || file.IsAuxiliary || IsPersistentPath(file.RelativePath)) continue;
 
                     var sourcePath = SafeCombine(
                         resolution.RootPath, file.RelativePath);
@@ -517,9 +514,7 @@ namespace XelLauncher.Helpers
             LogHelper.Log(
                 $"Linked Runtime prepared for mutation: GameId={resolution.GameId} | " +
                 $"SharedRoot={resolution.RootPath} | BaseChannel={resolution.Base.Channel} | " +
-                $"Mutation={mutationKind} | DetachedLinks={detached} | " +
-                $"InvalidRuntimesRemoved={invalidRuntimesRemoved}");
-            return Task.CompletedTask;
+                $"Mutation={mutationKind} | DetachedLinks={detached}");
         }
 
         public static LinkedRuntimePlan BuildPlan(
@@ -655,7 +650,7 @@ namespace XelLauncher.Helpers
                     {
                         BaseFile = manifestFile,
                         TargetFile = manifestFile,
-                        StorageKind = LinkedRuntimeStorageKind.HardLink,
+                        StorageKind = LinkedRuntimeStorageKind.Independent,
                         IsAuxiliary = true,
                         IsLocalOnly = true
                     });
@@ -680,14 +675,17 @@ namespace XelLauncher.Helpers
             if (info.Length <= 0 || info.Length > 16L * 1024 * 1024)
                 return null;
 
+            var bytes = File.ReadAllBytes(path);
+            using var reader = new StreamReader(new MemoryStream(bytes));
             var manifest = JsonSerializer.Deserialize<ArknightsResourceManifest>(
-                File.ReadAllText(path), InternalManifestJsonOptions);
+                reader.ReadToEnd(), InternalManifestJsonOptions);
             if (manifest?.AbInfos == null ||
                 manifest.AbInfos.Count > maxEntries)
             {
                 return null;
             }
 
+            manifest.FileMd5 = Convert.ToHexString(MD5.HashData(bytes));
             return manifest;
         }
 
@@ -696,7 +694,18 @@ namespace XelLauncher.Helpers
             entry != null &&
             entry.AbSize >= 0 &&
             entry.AbSize <= 8L * 1024 * 1024 * 1024 &&
-            IsHexHash(entry.Md5, 32);
+            (IsHexHash(entry.Md5, 32) || IsAnonymousResource(entry));
+
+        // V080 anon entries carry a four-character identifier, not a file MD5.
+        private static bool IsAnonymousResource(ArknightsResourceEntry entry)
+        {
+            var name = NormalizeInternalResourceName(entry.Name);
+            return entry.Meta == 1 && IsHexHash(entry.Md5, 4) &&
+                   string.Equals(entry.Hash, entry.Md5, StringComparison.OrdinalIgnoreCase) &&
+                   name.Length == 41 && name.StartsWith("anon/", StringComparison.OrdinalIgnoreCase) &&
+                   name.EndsWith(".bin", StringComparison.OrdinalIgnoreCase) &&
+                   IsHexHash(name[5..^4], 32);
+        }
 
         private static string NormalizeInternalResourceName(string name)
         {
@@ -708,7 +717,8 @@ namespace XelLauncher.Helpers
                 '/', StringSplitOptions.RemoveEmptyEntries);
             if (segments.Length == 0 ||
                 segments.Any(segment =>
-                    segment == "." || segment == ".."))
+                    segment.EndsWith('.') || segment.EndsWith(' ') ||
+                    segment.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0))
             {
                 return "";
             }
@@ -785,11 +795,7 @@ namespace XelLauncher.Helpers
         {
             var parent = Path.GetDirectoryName(runtimePath)!;
             Directory.CreateDirectory(parent);
-            // Operations for one Shared Root are serialized, so deterministic
-            // transaction directory names are safe and keep deep game paths
-            // well below the legacy Win32 MAX_PATH boundary where possible.
-            var staging = Path.Combine(parent, StagingDirectoryName);
-            var backup = Path.Combine(parent, PreviousDirectoryName);
+            var staging = Path.Combine(parent, StagingDirectoryName + "-" + Guid.NewGuid().ToString("N"));
             try
             {
                 Directory.CreateDirectory(staging);
@@ -800,8 +806,6 @@ namespace XelLauncher.Helpers
                         cancellationToken)
                     .ConfigureAwait(false);
 
-                if (Directory.Exists(runtimePath))
-                    Directory.Move(runtimePath, backup);
                 Directory.Move(staging, runtimePath);
                 return result;
             }
@@ -809,21 +813,7 @@ namespace XelLauncher.Helpers
             {
                 if (Directory.Exists(staging))
                     DeleteInternalDirectory(staging, parent);
-                if (!Directory.Exists(runtimePath) && Directory.Exists(backup))
-                    Directory.Move(backup, runtimePath);
                 throw;
-            }
-            finally
-            {
-                if (Directory.Exists(backup))
-                {
-                    try { DeleteInternalDirectory(backup, parent); }
-                    catch (Exception ex)
-                    {
-                        LogHelper.LogError(ex,
-                            "Linked Runtime invalid backup cleanup");
-                    }
-                }
             }
         }
 
@@ -845,15 +835,8 @@ namespace XelLauncher.Helpers
                 throw new InvalidDataException(
                     "两个渠道 Manifest 中没有可安全复用的公共资源。");
 
-            var primaryPaths = new HashSet<string>(
-                plan.Files.Select(file => NormalizeRelativePath(
-                    file.TargetFile.RelativePath)),
-                StringComparer.OrdinalIgnoreCase);
-            var auxiliaryPlan = BuildArknightsPersistentResourcePlan(
-                    resolution.Target, resolution.RootPath)
-                .Where(file => primaryPaths.Add(NormalizeRelativePath(
-                    file.TargetFile.RelativePath)));
-            var plannedFiles = plan.Files.Concat(auxiliaryPlan).ToArray();
+            var plannedFiles = plan.Files.Where(file =>
+                !IsPersistentPath(file.TargetFile.RelativePath)).ToArray();
             var progressKey = oldMarker == null
                 ? "App.LinkedRuntime.Progress.Creating"
                 : "App.LinkedRuntime.Progress.Updating";
@@ -868,20 +851,9 @@ namespace XelLauncher.Helpers
                 .ToDictionary(
                     file => NormalizeRelativePath(file.RelativePath),
                     StringComparer.OrdinalIgnoreCase);
-            var newPaths = new HashSet<string>(
-                plannedFiles.Select(file => NormalizeRelativePath(
-                    file.TargetFile.RelativePath)),
-                StringComparer.OrdinalIgnoreCase);
             var counters = new ReconcileCounters();
-
-            foreach (var removed in oldFiles.Values.Where(file =>
-                         !newPaths.Contains(NormalizeRelativePath(
-                             file.RelativePath))))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                DeleteFileIfExists(SafeCombine(runtimePath, removed.RelativePath));
-                counters.Removed++;
-            }
+            // Retired entries may have been replaced by the channel itself.
+            // Drop their records without deleting unowned content.
 
             var records = new List<RuntimeFileRecord>(plannedFiles.Length);
             for (var index = 0; index < plannedFiles.Length; index++)
@@ -894,16 +866,22 @@ namespace XelLauncher.Helpers
                 oldFiles.TryGetValue(relativePath, out var oldRecord);
                 var actualStorageKind = ResolveStorageKindForSource(
                     resolution.RootPath, planned);
-                if (planned.IsLocalOnly &&
-                    actualStorageKind != planned.StorageKind)
+                var managed = ServerPayloadDeployment.IsManagedPath(
+                    resolution.Target.Family, relativePath);
+                var reuse = !managed && actualStorageKind == LinkedRuntimeStorageKind.Independent &&
+                    CanReuseIndependentFile(runtimeFile, oldRecord, targetFile);
+                var sourceMatches = false;
+                if (!managed && !reuse && ManifestFilesEqual(planned.BaseFile, targetFile))
                 {
-                    DeleteFileIfExists(runtimeFile);
-                    counters.Removed++;
-                    ReportRuntimeFileProgress(
-                        onProgress, progressKey, progressFallback,
-                        index + 1, plannedFiles.Length);
-                    continue;
+                    var source = SafeCombine(resolution.RootPath, planned.BaseFile.RelativePath);
+                    sourceMatches = IsUsableManifestSource(source, planned.BaseFile) &&
+                        await MatchesContentAsync(source, targetFile.Size, targetFile.Md5,
+                            File.Exists(runtimeFile) && IsSameFile(source, runtimeFile)
+                                ? oldRecord : null, FullVerification, cancellationToken)
+                            .ConfigureAwait(false);
                 }
+                if (!sourceMatches)
+                    actualStorageKind = LinkedRuntimeStorageKind.Independent;
 
                 if (actualStorageKind == LinkedRuntimeStorageKind.HardLink)
                 {
@@ -914,24 +892,16 @@ namespace XelLauncher.Helpers
                         IsSameFile(sourceFile, runtimeFile))
                     {
                         counters.Skipped++;
-                        if (planned.IsAuxiliary)
-                            counters.AuxiliarySkipped++;
                     }
                     else
                     {
                         Directory.CreateDirectory(Path.GetDirectoryName(runtimeFile)!);
-                        DeleteFileIfExists(runtimeFile);
-                        if (!WindowsHardLink.TryCreate(
-                                runtimeFile, sourceFile, out var errorCode))
-                            throw new Win32Exception(errorCode,
-                                $"CreateHardLink failed: {relativePath}");
+                        ReplaceHardLinkAtomic(runtimeFile, sourceFile,
+                            preserveExisting: oldRecord == null);
                         counters.Changed++;
-                        if (planned.IsAuxiliary)
-                            counters.AuxiliaryLinked++;
                     }
                 }
-                else if (ServerPayloadDeployment.IsManagedPath(
-                             resolution.Target.Family, relativePath))
+                else if (managed)
                 {
                     // UpdateIfOutdatedAsync already downloaded and verified the
                     // authoritative channel payload. DeployProfileAsync below
@@ -940,8 +910,7 @@ namespace XelLauncher.Helpers
                     // network and disk I/O.
                     counters.Changed++;
                 }
-                else if (CanReuseIndependentFile(
-                             runtimeFile, oldRecord, targetFile))
+                else if (reuse)
                 {
                     counters.Skipped++;
                 }
@@ -953,11 +922,11 @@ namespace XelLauncher.Helpers
                     {
                         var sourceFile = SafeCombine(
                             resolution.RootPath, planned.BaseFile.RelativePath);
-                        if (IsUsableManifestSource(
-                                sourceFile, planned.BaseFile))
+                        if (sourceMatches)
                         {
                             await CopyFileAtomicAsync(
-                                    sourceFile, runtimeFile, cancellationToken)
+                                    sourceFile, runtimeFile, cancellationToken,
+                                    preserveExisting: oldRecord == null)
                                 .ConfigureAwait(false);
                             copiedFromSharedRoot = true;
                         }
@@ -978,24 +947,22 @@ namespace XelLauncher.Helpers
                     {
                         await DownloadFileAtomicAsync(
                                 targetManifest, targetFile, runtimeFile,
-                                cancellationToken)
+                                cancellationToken, preserveExisting: oldRecord == null)
                             .ConfigureAwait(false);
                     }
                     counters.Changed++;
                 }
 
-                records.Add(CreateRecord(
-                    planned, runtimeFile, actualStorageKind));
+                var record = CreateRecord(planned, runtimeFile, actualStorageKind);
+                record.ContentVerified = reuse || actualStorageKind == LinkedRuntimeStorageKind.HardLink;
+                records.Add(record);
                 ReportRuntimeFileProgress(
                     onProgress, progressKey, progressFallback,
                     index + 1, plannedFiles.Length);
             }
 
             onProgress?.Invoke(Localizer.GetRequiredString("App.LinkedRuntime.Progress.Finalizing"));
-            await SeedArknightsPersistentMetadataAsync(
-                    resolution.Target, resolution.RootPath, runtimePath,
-                    counters, cancellationToken)
-                .ConfigureAwait(false);
+
 
             WriteBytesAtomic(
                 Path.Combine(runtimePath, "game_files"),
@@ -1022,15 +989,6 @@ namespace XelLauncher.Helpers
                     cancellationToken)
                 .ConfigureAwait(false);
 
-            // Payload deployment may replace independent files after their
-            // records were captured. Refresh cheap file metadata before commit.
-            foreach (var record in records)
-            {
-                var path = SafeCombine(runtimePath, record.RelativePath);
-                if (File.Exists(path))
-                    record.LastWriteTimeUtcTicks = File.GetLastWriteTimeUtc(path).Ticks;
-            }
-
             var marker = new RuntimeMarker
             {
                 SchemaVersion = MarkerSchemaVersion,
@@ -1049,6 +1007,13 @@ namespace XelLauncher.Helpers
                 UpdatedAtUtc = DateTimeOffset.UtcNow,
                 Files = records
             };
+            if (oldMarker != null)
+                records.AddRange(oldMarker.Files.Where(file => file.IsAuxiliary));
+            var auxiliary = await ReconcileArknightsPersistentResourcesAsync(
+                resolution, runtimePath, marker, cancellationToken).ConfigureAwait(false);
+            counters.Changed += auxiliary.Changed;
+            counters.AuxiliarySkipped = auxiliary.AuxiliarySkipped;
+            counters.PersistentMetadataSeeded = auxiliary.PersistentMetadataSeeded;
             WriteMarkerAtomic(runtimePath, marker);
             return (marker, counters);
         }
@@ -1067,177 +1032,292 @@ namespace XelLauncher.Helpers
                 return counters;
             }
 
-            var plan = BuildArknightsPersistentResourcePlan(
-                resolution.Target, resolution.RootPath);
-            var desiredPaths = new HashSet<string>(
-                plan.Select(file => NormalizeRelativePath(
-                    file.TargetFile.RelativePath)),
-                StringComparer.OrdinalIgnoreCase);
+            return await RepairPersistentResourcesAsync(
+                resolution.RootPath, runtimePath, marker, false, FullVerification,
+                cancellationToken).ConfigureAwait(false);
+        }
 
-            foreach (var obsolete in marker.Files.Where(file =>
-                         file.IsAuxiliary &&
-                         !desiredPaths.Contains(NormalizeRelativePath(
-                             file.RelativePath))).ToArray())
+        internal static async Task IsolateChannelResourcesAsync(SharedRootResolution resolution)
+        {
+            var channels = resolution.ConfiguredChannels.Select(channel => channel.Channel)
+                .Concat(resolution.State?.LinkedRuntimes?.Select(item => item.Channel) ??
+                    Array.Empty<string>()).Distinct(StringComparer.OrdinalIgnoreCase);
+            foreach (var channel in channels)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                DeleteFileIfExists(SafeCombine(
-                    runtimePath, obsolete.RelativePath));
-                marker.Files.Remove(obsolete);
-                counters.Removed++;
+                if (GameChannelCatalog.GetByGameAndChannel(resolution.GameId, channel) == null)
+                    continue;
+                var path = GetRuntimePath(resolution.GameId, resolution.RootPath, channel);
+                await IsolatePersistentFilesAsync(path, false, CancellationToken.None)
+                    .ConfigureAwait(false);
+            }
+        }
+
+        internal static async Task<string> PreviewRepairAsync(SharedRootResolution resolution)
+        {
+            var runtimePath = GetRuntimePath(resolution.GameId, resolution.RootPath,
+                resolution.Target.Channel);
+            var marker = TryReadMarker(runtimePath);
+            var valid = MarkerMatchesRuntimeIdentity(marker, resolution) &&
+                        HasValidMarkerFileList(marker, runtimePath);
+            if (!valid) marker = new RuntimeMarker();
+            var changes = resolution.Target.Family == GameFamily.Arknights
+                ? (await RepairPersistentResourcesAsync(resolution.RootPath, runtimePath,
+                    marker, true, FullVerification, CancellationToken.None).ConfigureAwait(false)).Changed
+                : 0;
+            marker.Files.RemoveAll(file => file.IsAuxiliary);
+            var health = valid ? await InspectHealthAsync(runtimePath, resolution.RootPath,
+                marker, null, CancellationToken.None).ConfigureAwait(false) : LinkedRuntimeHealth.Invalid;
+            return $"预演完成，未启动游戏。热更新操作 {changes} 项，基础文件" +
+                   (health == LinkedRuntimeHealth.Healthy ? "校验通过。" : "需重新核对远程清单。");
+        }
+
+        internal static bool FullVerification =>
+            Environment.GetEnvironmentVariable("XEL_LINKED_FULL_VERIFY") == "1";
+
+        private static bool IsPersistentPath(string path) =>
+            NormalizeRelativePath(path).StartsWith("Arknights_Data/PersistentData/",
+                StringComparison.OrdinalIgnoreCase);
+
+        private static int ResourceVersion(ArknightsResourceManifest manifest)
+        {
+            var value = manifest?.ManifestVersion?.TrimStart('V', 'v');
+            return int.TryParse(value, System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out var version)
+                ? version : -1;
+        }
+
+        internal static async Task<int> IsolatePersistentFilesAsync(
+            string runtimePath, bool dryRun, CancellationToken cancellationToken)
+        {
+            var root = SafeCombine(runtimePath, "Arknights_Data/PersistentData");
+            if (!Directory.Exists(root)) return 0;
+            var count = 0;
+            var directories = new Stack<string>();
+            directories.Push(root);
+            while (directories.TryPop(out var directory))
+            {
+                RejectReparsePoints(directory);
+                foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var attributes = File.GetAttributes(entry);
+                    if ((attributes & FileAttributes.ReparsePoint) != 0)
+                        throw new IOException($"无法安全隔离重解析点：{entry}");
+                    if ((attributes & FileAttributes.Directory) != 0)
+                    {
+                        directories.Push(entry);
+                        continue;
+                    }
+                    if (!WindowsHardLink.HasMultipleLinks(entry)) continue;
+                    if (!dryRun)
+                        await CopyFileAtomicAsync(entry, entry, cancellationToken)
+                            .ConfigureAwait(false);
+                    count++;
+                }
+            }
+            return count;
+        }
+
+        private static void RejectReparsePoints(string path)
+        {
+            for (var current = path; current != null; current = Path.GetDirectoryName(current))
+                if ((Directory.Exists(current) || File.Exists(current)) &&
+                    File.GetAttributes(current).HasFlag(FileAttributes.ReparsePoint))
+                    throw new IOException($"资源路径包含重解析点：{current}");
+        }
+
+        internal static async Task<ReconcileCounters> RepairPersistentResourcesAsync(
+            string sharedRootPath, string runtimePath, RuntimeMarker marker,
+            bool dryRun, bool fullVerification, CancellationToken cancellationToken)
+        {
+            var counters = new ReconcileCounters();
+            var source = SafeCombine(sharedRootPath, ArknightsPersistentBundlesPath);
+            var target = SafeCombine(runtimePath, ArknightsPersistentBundlesPath);
+            RejectReparsePoints(source);
+            RejectReparsePoints(target);
+            var list = ArknightsPersistentResourceListName;
+            var hot = ArknightsHotUpdateListName;
+            ArknightsResourceManifest Read(string root, string name)
+            {
+                var path = SafeCombine(root, name);
+                RejectReparsePoints(path);
+                if (!File.Exists(path)) return null;
+                return ReadArknightsResourceManifest(path, name == hot ? 50_000 : 10_000)
+                    ?? throw new InvalidDataException($"资源清单无效，请校验游戏：{path}");
             }
 
-            foreach (var planned in plan)
+            cancellationToken.ThrowIfCancellationRequested();
+            var local = Read(target, list);
+            var remote = Read(source, list);
+            var localHot = Read(target, hot);
+            var localVersion = ResourceVersion(local ?? localHot);
+            var sourceHot = local == null || localHot == null ||
+                            ResourceVersion(remote) > localVersion ? Read(source, hot) : null;
+            var resume = local == null && localHot != null &&
+                         localHot.FileMd5 == sourceHot?.FileMd5 && remote != null;
+            var upgrade = (local == null && localHot == null) || resume ||
+                (localVersion >= 0 && ResourceVersion(remote) > localVersion &&
+                 ResourceVersion(remote) >= ResourceVersion(localHot));
+            var desired = upgrade ? remote : local;
+            var restoreHot = !upgrade && localHot == null && local != null &&
+                             local.FileMd5 == remote?.FileMd5;
+            var update = upgrade || restoreHot ? sourceHot : localHot;
+            if (desired == null && localHot == null && remote == null && sourceHot == null)
+            {
+                counters.Changed = await IsolatePersistentFilesAsync(
+                    runtimePath, dryRun, cancellationToken).ConfigureAwait(false);
+                marker.Files.RemoveAll(file => file.IsAuxiliary);
+                return counters;
+            }
+            if (desired == null || desired.AbInfos.Count == 0 || update == null ||
+                (ResourceVersion(update) >= 0 && ResourceVersion(desired) >= 0 &&
+                 ResourceVersion(update) != ResourceVersion(desired)))
+                throw new InvalidDataException($"热更新清单缺失或版本不一致，请校验游戏：{target}");
+
+            var entries = new Dictionary<string, ArknightsResourceEntry>(StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in desired.AbInfos)
+            {
+                var name = NormalizeInternalResourceName(entry?.Name);
+                if (!IsValidInternalResourceEntry(entry) || name.Length == 0)
+                    throw new InvalidDataException($"热更新清单条目无效：{entry?.Name}，大小 {entry?.AbSize}，校验值 {entry?.Md5}");
+                if (!entries.TryAdd(name, entry))
+                    throw new InvalidDataException($"热更新清单包含重复文件：{name}");
+            }
+            var pendingAnonymous = entries.Where(pair => IsAnonymousResource(pair.Value))
+                .Select(pair => pair.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var index = NormalizeInternalResourceName(desired.ManifestName);
+            foreach (var entry in update.AbInfos)
+            {
+                var name = NormalizeInternalResourceName(entry?.Name);
+                if (name.Length == 0) continue;
+                if (name.Equals(index, StringComparison.OrdinalIgnoreCase) &&
+                    IsValidInternalResourceEntry(entry))
+                    entries.TryAdd(name, entry);
+                if (entries.TryGetValue(name, out var expected) &&
+                    (expected.AbSize != entry.AbSize ||
+                     IsAnonymousResource(expected) != IsAnonymousResource(entry) ||
+                     !string.Equals(expected.Md5, entry.Md5, StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidDataException($"热更新清单校验值冲突：{name}");
+                pendingAnonymous.Remove(name);
+            }
+
+            if (pendingAnonymous.Count > 0)
+                throw new InvalidDataException($"热更新清单缺少匿名资源的对应记录：{pendingAnonymous.First()}");
+            if (index.Length > 0 && !entries.ContainsKey(index))
+                throw new InvalidDataException($"缺少资源索引校验信息：{index}");
+
+            var previous = local?.AbInfos.Where(IsValidInternalResourceEntry)
+                .Select(e => NormalizeInternalResourceName(e.Name))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var old = marker.Files.Where(f => f.IsAuxiliary)
+                .ToDictionary(f => f.RelativePath, StringComparer.OrdinalIgnoreCase);
+            var records = new List<RuntimeFileRecord>();
+            var copies = new List<(string Source, string Target, RuntimeFileRecord Record)>();
+            foreach (var (name, entry) in entries)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var relativePath = NormalizeRelativePath(
-                    planned.TargetFile.RelativePath);
-                var sourceFile = SafeCombine(
-                    resolution.RootPath, planned.BaseFile.RelativePath);
-                var runtimeFile = SafeCombine(runtimePath, relativePath);
-                if (!IsUsableManifestSource(
-                        sourceFile, planned.BaseFile))
+                if (name.Equals(list, StringComparison.OrdinalIgnoreCase) ||
+                    name.Equals(hot, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException($"热更新资源与清单重名：{name}");
+                var path = SafeCombine(target, name);
+                RejectReparsePoints(path);
+                var relative = $"{ArknightsPersistentBundlesPath}/{name}";
+                var record = new RuntimeFileRecord
                 {
-                    continue;
+                    RelativePath = relative, Size = entry.AbSize, Md5 = entry.Md5,
+                    StorageKind = LinkedRuntimeStorageKind.Independent, IsAuxiliary = true
+                };
+                records.Add(record);
+                old.TryGetValue(relative, out var cached);
+                if (IsAnonymousResource(entry))
+                {
+                    // Bind the locally measured digest to this manifest generation.
+                    // Never accept a changed file as a new baseline on a cache hit.
+                    record.ResourceIdentity = $"{desired.ManifestVersion}/{desired.ManifestName}/{entry.Md5}";
+                    if (cached?.ContentVerified == true && cached.Size == record.Size &&
+                        cached.ResourceIdentity == record.ResourceIdentity && IsHexHash(cached.Md5, 32))
+                    {
+                        record.Md5 = cached.Md5;
+                    }
+                    else
+                    {
+                        var baseline = upgrade ? SafeCombine(source, name) : path;
+                        if (!upgrade && !File.Exists(path) && remote?.FileMd5 == desired.FileMd5)
+                            baseline = SafeCombine(source, name);
+                        RejectReparsePoints(baseline);
+                        if (!File.Exists(baseline) || new FileInfo(baseline).Length != record.Size)
+                            throw new InvalidDataException($"缺少对应版本的匿名资源或大小不符：{baseline}");
+                        record.Md5 = await ComputeFileMd5Async(baseline, cancellationToken)
+                            .ConfigureAwait(false);
+                        if (!upgrade && File.Exists(path))
+                        {
+                            counters.AuxiliarySkipped++;
+                            continue;
+                        }
+                    }
                 }
-
-                var oldRecord = marker.Files.FirstOrDefault(file =>
-                    string.Equals(
-                        NormalizeRelativePath(file.RelativePath),
-                        relativePath,
-                        StringComparison.OrdinalIgnoreCase));
-                var isLinked = File.Exists(runtimeFile) &&
-                               IsSameFile(sourceFile, runtimeFile);
-                var recordMatches = AuxiliaryRecordMatches(
-                    oldRecord, planned);
-                if (isLinked && recordMatches)
+                if (await MatchesContentAsync(path, record.Size, record.Md5,
+                        AuxiliaryRecordMatches(cached, record) ? cached : null,
+                        fullVerification, cancellationToken).ConfigureAwait(false))
                 {
-                    counters.Skipped++;
                     counters.AuxiliarySkipped++;
                     continue;
                 }
-
-                if (!isLinked)
-                {
-                    Directory.CreateDirectory(
-                        Path.GetDirectoryName(runtimeFile)!);
-                    DeleteFileIfExists(runtimeFile);
-                    if (!WindowsHardLink.TryCreate(
-                            runtimeFile, sourceFile, out var errorCode))
-                    {
-                        throw new Win32Exception(
-                            errorCode,
-                            $"CreateHardLink failed: {relativePath}");
-                    }
-
-                    counters.AuxiliaryLinked++;
-                }
-
-                if (oldRecord != null)
-                    marker.Files.Remove(oldRecord);
-                marker.Files.Add(CreateRecord(
-                    planned,
-                    runtimeFile,
-                    LinkedRuntimeStorageKind.HardLink));
-                counters.Changed++;
+                if (upgrade && File.Exists(path) && previous?.Contains(name) != true &&
+                    !name.Equals(local?.ManifestName, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException($"渠道存在同名独有文件，已保留并停止同步：{path}");
+                var from = SafeCombine(source, name);
+                RejectReparsePoints(from);
+                if (!await MatchesContentAsync(from, record.Size, record.Md5,
+                        null, true, cancellationToken).ConfigureAwait(false))
+                    throw new InvalidDataException($"没有与渠道清单匹配的资源，请先修复游戏：{relative}");
+                copies.Add((from, path, record));
             }
 
-            await SeedArknightsPersistentMetadataAsync(
-                    resolution.Target, resolution.RootPath, runtimePath,
-                    counters, cancellationToken)
-                .ConfigureAwait(false);
+            // Preflight the entire set before changing any channel file. Commit
+            // the persistent list last so an interrupted upgrade is retryable.
+            counters.Changed = await IsolatePersistentFilesAsync(
+                runtimePath, dryRun, cancellationToken).ConfigureAwait(false);
+            counters.Changed += copies.Count;
+            var seedHot = (upgrade || restoreHot) && update.FileMd5 != localHot?.FileMd5;
+            if (seedHot) counters.Changed++;
+            if (upgrade) counters.Changed++;
+            if (dryRun) return counters;
+            foreach (var copy in copies)
+                await CopyFileAtomicAsync(copy.Source, copy.Target, cancellationToken,
+                    copy.Record.Md5, preserveExisting: true).ConfigureAwait(false);
+            if (seedHot || upgrade)
+                await SeedArknightsPersistentMetadataAsync(source, target, counters,
+                    seedHot ? update.FileMd5 : null, upgrade ? desired.FileMd5 : null,
+                    cancellationToken).ConfigureAwait(false);
+
+            foreach (var record in records)
+            {
+                record.LastWriteTimeUtcTicks = File.GetLastWriteTimeUtc(
+                    SafeCombine(runtimePath, record.RelativePath)).Ticks;
+                record.ContentVerified = true;
+            }
+            marker.Files.RemoveAll(file => file.IsAuxiliary);
+            marker.Files.AddRange(records);
             return counters;
         }
 
-        private static bool AuxiliaryRecordMatches(
-            RuntimeFileRecord record,
-            LinkedRuntimePlanEntry planned) =>
-            record != null &&
-            record.IsAuxiliary &&
-            record.StorageKind == LinkedRuntimeStorageKind.HardLink &&
-            record.Size == planned.TargetFile.Size &&
-            record.SourceSize == planned.BaseFile.Size &&
-            string.Equals(record.Md5, planned.TargetFile.Md5,
-                StringComparison.OrdinalIgnoreCase) &&
-            string.Equals(record.SourceMd5, planned.BaseFile.Md5,
-                StringComparison.OrdinalIgnoreCase);
+        private static bool AuxiliaryRecordMatches(RuntimeFileRecord cached, RuntimeFileRecord desired) =>
+            cached?.IsAuxiliary == true && cached.StorageKind == LinkedRuntimeStorageKind.Independent &&
+            cached.Size == desired.Size &&
+            string.Equals(cached.Md5, desired.Md5, StringComparison.OrdinalIgnoreCase);
 
         private static async Task SeedArknightsPersistentMetadataAsync(
-            GameChannelDefinition channel,
-            string sharedRootPath,
-            string runtimePath,
-            ReconcileCounters counters,
-            CancellationToken cancellationToken)
+            string source, string target, ReconcileCounters counters,
+            string hotMd5, string listMd5, CancellationToken cancellationToken)
         {
-            if (channel?.Family != GameFamily.Arknights)
-                return;
-
-            var sourceBundles = SafeCombine(
-                sharedRootPath, ArknightsPersistentBundlesPath);
-            var targetBundles = SafeCombine(
-                runtimePath, ArknightsPersistentBundlesPath);
-            var sourcePersistentList = SafeCombine(
-                sourceBundles, ArknightsPersistentResourceListName);
-            var sourcePersistent = ReadArknightsResourceManifest(
-                sourcePersistentList, maxEntries: 10_000);
-            if (sourcePersistent?.AbInfos == null ||
-                sourcePersistent.AbInfos.Count == 0)
+            foreach (var (name, md5) in new[] { (ArknightsHotUpdateListName, hotMd5),
+                         (ArknightsPersistentResourceListName, listMd5) })
             {
-                return;
-            }
-
-            var targetPersistentList = SafeCombine(
-                targetBundles, ArknightsPersistentResourceListName);
-            var targetPersistent = ReadArknightsResourceManifest(
-                targetPersistentList, maxEntries: 10_000);
-            var seededPersistentList = targetPersistent?.AbInfos == null ||
-                                       targetPersistent.AbInfos.Count == 0;
-            if (seededPersistentList)
-            {
-                await CopyFileAtomicAsync(
-                        sourcePersistentList,
-                        targetPersistentList,
-                        cancellationToken)
-                    .ConfigureAwait(false);
-                counters.Changed++;
+                if (md5 == null) continue;
+                await CopyFileAtomicAsync(SafeCombine(source, name), SafeCombine(target, name),
+                    cancellationToken, md5, preserveExisting: true).ConfigureAwait(false);
                 counters.PersistentMetadataSeeded++;
-            }
-
-            var sourceHotUpdate = SafeCombine(
-                sourceBundles, ArknightsHotUpdateListName);
-            var targetHotUpdate = SafeCombine(
-                targetBundles, ArknightsHotUpdateListName);
-            if (!File.Exists(targetHotUpdate) &&
-                File.Exists(sourceHotUpdate))
-            {
-                await CopyFileAtomicAsync(
-                        sourceHotUpdate,
-                        targetHotUpdate,
-                        cancellationToken)
-                    .ConfigureAwait(false);
-                counters.Changed++;
-                counters.PersistentMetadataSeeded++;
-            }
-
-            if (!seededPersistentList)
-                return;
-
-            var persistentDataRoot = SafeCombine(
-                runtimePath, "Arknights_Data/PersistentData");
-            var downloadDirectory = SafeCombine(
-                persistentDataRoot, "HGDownload");
-            if (!Directory.Exists(downloadDirectory))
-                return;
-
-            try
-            {
-                DeleteInternalDirectory(
-                    downloadDirectory, persistentDataRoot);
-                counters.Removed++;
-            }
-            catch (Exception ex)
-            {
-                LogHelper.LogError(
-                    ex, "Arknights persistent download cache cleanup");
             }
         }
 
@@ -1278,7 +1358,7 @@ namespace XelLauncher.Helpers
             };
         }
 
-        private static async Task<LinkedRuntimeHealth> InspectHealthAsync(
+        internal static async Task<LinkedRuntimeHealth> InspectHealthAsync(
             string runtimePath,
             string sharedRootPath,
             RuntimeMarker marker,
@@ -1340,43 +1420,21 @@ namespace XelLauncher.Helpers
                     return LinkedRuntimeHealth.Invalid;
                 }
 
-                if (record.StorageKind == LinkedRuntimeStorageKind.HardLink)
-                {
-                    var sourceFile = SafeCombine(
-                        sharedRootPath, record.RelativePath);
-                    var sourceStillMatches = File.Exists(sourceFile) &&
-                                             new FileInfo(sourceFile).Length ==
-                                             record.SourceSize;
-                    var isStillLinked = sourceStillMatches &&
-                                        IsSameFile(sourceFile, runtimeFile);
-                    if (!isStillLinked &&
-                        !await HasExpectedMd5Async(
-                                runtimeFile, record.Md5, cancellationToken)
-                            .ConfigureAwait(false))
-                    {
-                        return LinkedRuntimeHealth.Invalid;
-                    }
-                    if (!isStillLinked) degraded = true;
-                    ReportRuntimeFileProgress(
-                        onProgress, progressKey, progressFallback,
-                        index + 1, marker.Files.Count);
-                    continue;
-                }
-
-                var writeTicks = File.GetLastWriteTimeUtc(runtimeFile).Ticks;
-                var mustVerifyContent = requiredContentPaths.Contains(
-                                            NormalizeRelativePath(
-                                                record.RelativePath)) ||
-                                        (record.LastWriteTimeUtcTicks != 0 &&
-                                         writeTicks !=
-                                         record.LastWriteTimeUtcTicks);
-                if (mustVerifyContent &&
-                    !await HasExpectedMd5Async(
-                            runtimeFile, record.Md5, cancellationToken)
+                if (record.StorageKind == LinkedRuntimeStorageKind.HardLink &&
+                    !IsSafeSharedPath(definition, record.RelativePath))
+                    return LinkedRuntimeHealth.Invalid;
+                if (!await MatchesContentAsync(runtimeFile, record.Size, record.Md5,
+                        record, FullVerification && !record.IsAuxiliary, cancellationToken)
                         .ConfigureAwait(false))
                 {
+                    record.ContentVerified = false;
                     return LinkedRuntimeHealth.Invalid;
                 }
+                record.LastWriteTimeUtcTicks = File.GetLastWriteTimeUtc(runtimeFile).Ticks;
+                record.ContentVerified = true;
+                if (record.StorageKind == LinkedRuntimeStorageKind.HardLink &&
+                    !IsSameFile(SafeCombine(sharedRootPath, record.RelativePath), runtimeFile))
+                    degraded = true;
                 ReportRuntimeFileProgress(
                     onProgress, progressKey, progressFallback,
                     index + 1, marker.Files.Count);
@@ -1642,6 +1700,21 @@ namespace XelLauncher.Helpers
             string.Equals(left.Md5, right.Md5,
                 StringComparison.OrdinalIgnoreCase);
 
+        internal static async Task<bool> MatchesContentAsync(
+            string path, long size, string md5, RuntimeFileRecord cached,
+            bool fullVerification, CancellationToken cancellationToken)
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists || info.Length != size ||
+                info.Attributes.HasFlag(FileAttributes.ReparsePoint)) return false;
+            if (!fullVerification && cached?.ContentVerified == true &&
+                cached.Size == size && cached.LastWriteTimeUtcTicks != 0 &&
+                cached.LastWriteTimeUtcTicks == info.LastWriteTimeUtc.Ticks &&
+                string.Equals(cached.Md5, md5, StringComparison.OrdinalIgnoreCase))
+                return true;
+            return await HasExpectedMd5Async(path, md5, cancellationToken).ConfigureAwait(false);
+        }
+
         private static bool CanReuseIndependentFile(
             string runtimeFile,
             RuntimeFileRecord oldRecord,
@@ -1658,10 +1731,10 @@ namespace XelLauncher.Helpers
             }
 
             var info = new FileInfo(runtimeFile);
-            return info.Length == targetFile.Size &&
-                   (oldRecord.LastWriteTimeUtcTicks == 0 ||
-                    info.LastWriteTimeUtc.Ticks ==
-                    oldRecord.LastWriteTimeUtcTicks);
+            return !FullVerification && oldRecord.ContentVerified &&
+                   info.Length == targetFile.Size && oldRecord.LastWriteTimeUtcTicks != 0 &&
+                   info.LastWriteTimeUtc.Ticks == oldRecord.LastWriteTimeUtcTicks &&
+                   !WindowsHardLink.HasMultipleLinks(runtimeFile);
         }
 
         private static void ReportRuntimeFileProgress(
@@ -1747,10 +1820,37 @@ namespace XelLauncher.Helpers
                 : LinkedRuntimeStorageKind.Independent;
         }
 
+        internal static void ReplaceHardLinkAtomic(
+            string destinationPath, string sourcePath, bool preserveExisting)
+        {
+            var tempPath = destinationPath + ".link-" + Guid.NewGuid().ToString("N");
+            if (!WindowsHardLink.TryCreate(tempPath, sourcePath, out var errorCode))
+                throw new IOException($"无法建立硬链接，原文件已保留：{destinationPath}",
+                    new Win32Exception(errorCode));
+            try
+            {
+                CommitFile(tempPath, destinationPath, preserveExisting);
+            }
+            finally
+            {
+                DeleteFileIfExists(tempPath);
+            }
+        }
+
+        private static void CommitFile(string tempPath, string destinationPath, bool preserveExisting)
+        {
+            if (preserveExisting && File.Exists(destinationPath))
+                File.Replace(tempPath, destinationPath,
+                    destinationPath + ".xel-backup-" + Guid.NewGuid().ToString("N"));
+            else
+                File.Move(tempPath, destinationPath, overwrite: !preserveExisting);
+        }
+
         private static async Task CopyFileAtomicAsync(
             string sourcePath,
             string destinationPath,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            string expectedMd5 = null, bool preserveExisting = false)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
             var tempPath = destinationPath + ".copy-" + Guid.NewGuid().ToString("N");
@@ -1772,7 +1872,12 @@ namespace XelLauncher.Helpers
                     await target.FlushAsync(cancellationToken)
                         .ConfigureAwait(false);
                 }
-                File.Move(tempPath, destinationPath, overwrite: true);
+                if (expectedMd5 != null &&
+                    !await HasExpectedMd5Async(tempPath, expectedMd5, cancellationToken)
+                        .ConfigureAwait(false))
+                    throw new InvalidDataException($"复制期间资源已变化：{sourcePath}");
+                cancellationToken.ThrowIfCancellationRequested();
+                CommitFile(tempPath, destinationPath, preserveExisting);
             }
             finally
             {
@@ -1784,7 +1889,7 @@ namespace XelLauncher.Helpers
             ServerGameManifest manifest,
             ServerGameManifestFile file,
             string destinationPath,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken, bool preserveExisting)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
             var tempPath = destinationPath + ".new-" + Guid.NewGuid().ToString("N");
@@ -1794,7 +1899,7 @@ namespace XelLauncher.Helpers
                         manifest, file, tempPath,
                         cancellationToken: cancellationToken)
                     .ConfigureAwait(false);
-                File.Move(tempPath, destinationPath, overwrite: true);
+                CommitFile(tempPath, destinationPath, preserveExisting);
             }
             finally
             {
@@ -1806,6 +1911,11 @@ namespace XelLauncher.Helpers
             string path,
             string expectedMd5,
             CancellationToken cancellationToken)
+            => string.Equals(await ComputeFileMd5Async(path, cancellationToken)
+                .ConfigureAwait(false), expectedMd5, StringComparison.OrdinalIgnoreCase);
+
+        private static async Task<string> ComputeFileMd5Async(
+            string path, CancellationToken cancellationToken)
         {
             await using var stream = new FileStream(
                 path, FileMode.Open, FileAccess.Read,
@@ -1814,8 +1924,7 @@ namespace XelLauncher.Helpers
                 FileOptions.Asynchronous | FileOptions.SequentialScan);
             var hash = await MD5.HashDataAsync(stream, cancellationToken)
                 .ConfigureAwait(false);
-            return Convert.ToHexString(hash).Equals(
-                expectedMd5, StringComparison.OrdinalIgnoreCase);
+            return Convert.ToHexString(hash);
         }
 
         private static async Task<bool> HasExpectedSha256Async(
@@ -1895,50 +2004,16 @@ namespace XelLauncher.Helpers
                 return;
             }
 
-            string[] directories;
-            try
+            // Older builds could leave a channel in .previous after a crash.
+            // Never delete an orphan whose contents may belong to the game.
+            var backup = Path.Combine(runtimeParent, PreviousDirectoryName);
+            if (Directory.Exists(backup) && !Directory.Exists(runtimePath))
             {
-                directories = Directory.GetDirectories(
-                    runtimeParent, "*", SearchOption.TopDirectoryOnly);
-            }
-            catch (Exception ex)
-            {
-                LogHelper.LogError(
-                    ex, $"Linked Runtime orphan enumeration: {runtimeParent}");
-                return;
-            }
-
-            foreach (var directory in directories)
-            {
-                var name = Path.GetFileName(directory);
-                var isCurrentTransactionDirectory =
-                    string.Equals(name, StagingDirectoryName,
-                        StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(name, PreviousDirectoryName,
-                        StringComparison.OrdinalIgnoreCase);
-                var isLegacyTransactionDirectory =
-                    name.StartsWith(".staging-", StringComparison.OrdinalIgnoreCase) ||
-                    name.StartsWith(".invalid-", StringComparison.OrdinalIgnoreCase);
-                if (!isCurrentTransactionDirectory &&
-                    !isLegacyTransactionDirectory)
-                {
-                    continue;
-                }
-
-                try
-                {
-                    DeleteInternalDirectory(directory, runtimeParent);
-                    LogHelper.Log(
-                        $"Removed orphaned Linked Runtime transaction directory: {directory}");
-                }
-                catch (Exception ex)
-                {
-                    // Orphan cleanup is maintenance only. An undeletable stale
-                    // directory must not prevent a valid runtime from launching
-                    // or force the traditional-switch fallback.
-                    LogHelper.LogError(
-                        ex, $"Linked Runtime orphan cleanup: {directory}");
-                }
+                var marker = TryReadMarker(backup);
+                if (marker != null && string.Equals(marker.TargetChannel,
+                        Path.GetFileName(runtimePath), StringComparison.OrdinalIgnoreCase) &&
+                    HasValidMarkerFileList(marker, backup))
+                    Directory.Move(backup, runtimePath);
             }
         }
 
@@ -1994,7 +2069,7 @@ namespace XelLauncher.Helpers
             return string.IsNullOrWhiteSpace(result) ? "Unknown" : result;
         }
 
-        private sealed class RuntimeMarker
+        internal sealed class RuntimeMarker
         {
             public int SchemaVersion { get; set; }
             public string GameId { get; set; } = "";
@@ -2012,7 +2087,7 @@ namespace XelLauncher.Helpers
             public List<RuntimeFileRecord> Files { get; set; } = new();
         }
 
-        private sealed class RuntimeFileRecord
+        internal sealed class RuntimeFileRecord
         {
             public string RelativePath { get; set; } = "";
             public long Size { get; set; }
@@ -2021,23 +2096,30 @@ namespace XelLauncher.Helpers
             public string SourceMd5 { get; set; } = "";
             public LinkedRuntimeStorageKind StorageKind { get; set; }
             public bool IsAuxiliary { get; set; }
+            public bool ContentVerified { get; set; }
+            public string ResourceIdentity { get; set; } = "";
             public long LastWriteTimeUtcTicks { get; set; }
         }
 
         private sealed class ArknightsResourceManifest
         {
+            [System.Text.Json.Serialization.JsonIgnore]
+            public string FileMd5 { get; set; } = "";
+            public string ManifestVersion { get; set; } = "";
             public string ManifestName { get; set; } = "";
             public List<ArknightsResourceEntry> AbInfos { get; set; } = new();
         }
 
         private sealed class ArknightsResourceEntry
         {
+            public int? Meta { get; set; }
+            public string Hash { get; set; } = "";
             public string Name { get; set; } = "";
             public string Md5 { get; set; } = "";
             public long AbSize { get; set; }
         }
 
-        private sealed class ReconcileCounters
+        internal sealed class ReconcileCounters
         {
             public int Changed { get; set; }
             public int Removed { get; set; }

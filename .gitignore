@@ -365,6 +365,11 @@ FodyWeavers.xsd
 # Load folder (local files, not for distribution)
 load/
 /Tests/*
+!/Tests/XelLauncher.Tests/
+/Tests/XelLauncher.Tests/*
+!/Tests/XelLauncher.Tests/XelLauncher.Tests.csproj
+!/Tests/XelLauncher.Tests/GlobalUsings.cs
+!/Tests/XelLauncher.Tests/LinkedRuntime*Tests.cs
 !/Tests/EndfieldLaunch.Regression/
 
 #

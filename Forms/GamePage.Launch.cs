@@ -969,6 +969,37 @@ namespace XelLauncher.Forms
             if (IsDisposed || Disposing || GameStart.IsDisposed) return;
             if (_isGameRunning) return;
             if (GameStart.Loading) return;
+            // Preview must precede update, download cancellation and config persistence.
+            if (Environment.GetEnvironmentVariable("XEL_LINKED_DRY_RUN") == "1")
+            {
+                try
+                {
+                    var previewPath = GetConfiguredGamePath();
+                    var previewConfig = ConfigHelper.Load();
+                    if (!previewConfig.UseHardLink || !Directory.Exists(previewPath))
+                        throw new InvalidOperationException("预演需要启用硬链接并选择已安装的共享渠道。");
+                    if (!LinkedClientOperationCoordinator.TryAcquire(
+                            _game.IconName, previewPath, out var previewLease))
+                        throw new InvalidOperationException("游戏目录正在使用，暂时无法预演。");
+                    using (previewLease)
+                    {
+                        var resolution = SharedRootManager.Resolve(
+                            previewConfig, _game.IconName, previewPath, true, out _);
+                        if (resolution.Mode != SharedRootMode.Shared || resolution.Base == null ||
+                            string.Equals(resolution.Target.Channel, resolution.Base.Channel,
+                                StringComparison.OrdinalIgnoreCase))
+                            throw new InvalidOperationException("请选择共享目录中的非主渠道预演。");
+                        var preview = await LinkedRuntimeService.PreviewRepairAsync(resolution);
+                        LogHelper.Log(preview);
+                        AntdUI.Message.info(_overview, preview);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    AntdUI.Message.error(_overview, $"预演失败：{ex.Message}");
+                }
+                return;
+            }
             if (_gameState == GameState.Repairing || GameRepairManager.IsRepairing(GetConfiguredGamePath()))
             {
                 _gameState = GameState.Repairing;
@@ -1198,6 +1229,8 @@ namespace XelLauncher.Forms
                                                    StringComparison.OrdinalIgnoreCase);
                             if (targetIsBase)
                             {
+                                if (sharedRootResolution.Target.Family == GameFamily.Arknights)
+                                    await LinkedRuntimeService.IsolateChannelResourcesAsync(sharedRootResolution);
                                 LogHelper.Log(
                                     $"Shared Root direct launch: GameId={sharedRootResolution.GameId} | " +
                                     $"SharedRoot={path} | BaseChannel={sharedRootResolution.Base.Channel} | " +
@@ -1223,7 +1256,10 @@ namespace XelLauncher.Forms
                                                 callbackOperationLease != null);
                                     launchPath = runtime.RuntimePath;
                                 }
-                                catch (Exception runtimeError)
+                                catch (Exception runtimeError) when (
+                                    runtimeError is not (InvalidDataException or IOException or
+                                        UnauthorizedAccessException or System.Text.Json.JsonException or
+                                        OperationCanceledException) && !LinkedRuntimeService.FullVerification)
                                 {
                                     LogHelper.LogError(
                                         runtimeError,
