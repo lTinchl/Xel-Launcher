@@ -448,8 +448,6 @@ public class NoticeItem
                 g.DrawPath(border, path);
             }
 
-            PaintCollapseToggle(g, false);
-
             int pad = 8;
             int thumbW = GetBannerThumbnailWidth();
             int thumbH = Height - pad * 2;
@@ -477,18 +475,25 @@ public class NoticeItem
 
             int textX = pad + thumbW + (thumbW > 0 ? 20 : 0);
             int textW = Width - textX - pad;
-            if (textW <= 80) return;
 
             using var titleFont = new Font("Microsoft YaHei UI", 13F, FontStyle.Bold);
             using var tabFont = new Font("Microsoft YaHei UI", 9.5F, FontStyle.Bold);
             using var rowFont = new Font("Microsoft YaHei UI", 9.5F, FontStyle.Bold);
             using var rowFontMuted = new Font("Microsoft YaHei UI", 9.5F, FontStyle.Regular);
 
-            PaintCategoryTabs(g, textX, 13, textW, titleFont, tabFont);
+            int rowTop = 13 + titleFont.Height + 12;
+            _collapseToggleRect = PaintCollapseToggle(g, false, rowTop);
+            if (textW <= 80) return;
+            int tabWidth = _collapseToggleRect.Left - LogicalToDeviceUnits(6) - textX;
+            PaintCategoryTabs(g, textX, 13, tabWidth, titleFont, tabFont);
 
-            int rowTop = 54;
-            int rowH = 28;
+            int rowH = Math.Max(rowFont.Height + Math.Max(4, rowFont.Height / 3),
+                (Height - rowTop - pad) / VisibleNoticeRows);
+            System.Diagnostics.Debug.WriteLine($"[DPI] Notice Config={AntdUI.Config.Dpi} Device={DeviceDpi} Size={Size} GraphicsDpi={g.DpiY} TitlePt={titleFont.Size} TitleHeight={titleFont.Height} RowPt={rowFontMuted.Size} RowHeight={rowFontMuted.Height} RowBoundsHeight={rowH} DateWidth=52");
             var notices = FilteredNotices;
+            int dateWidth = notices.Count == 0 ? 0 : notices.Max(item =>
+                TextRenderer.MeasureText(g, item.Date, rowFontMuted, Size.Empty,
+                    TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width);
             ClampNoticeScroll();
             int rowCount = Math.Min(VisibleNoticeRows, notices.Count);
             int scrollBarWidth = notices.Count > rowCount ? 12 : 0;
@@ -502,8 +507,8 @@ public class NoticeItem
                 bool hovered = sourceIndex == _hoverNoticeSourceIndex;
                 var fore = hovered ? Color.White : Color.FromArgb(145, 255, 255, 255);
                 var font = hovered ? rowFont : rowFontMuted;
-                var titleRect = new Rectangle(textX, rowTop + i * rowH, textW - 56 - scrollBarWidth, rowH);
-                var dateRect = new Rectangle(textX + textW - 52 - scrollBarWidth, rowTop + i * rowH, 52, rowH);
+                var titleRect = new Rectangle(textX, rowTop + i * rowH, Math.Max(0, textW - dateWidth - 8 - scrollBarWidth), rowH);
+                var dateRect = new Rectangle(textX + textW - dateWidth - scrollBarWidth, rowTop + i * rowH, dateWidth, rowH);
                 _noticeHits.Add(new NoticeHit(new Rectangle(textX - 6, rowTop + i * rowH + 2, textW - scrollBarWidth + 2, rowH - 4), item, sourceIndex));
 
                 if (hovered)
@@ -534,13 +539,14 @@ public class NoticeItem
         {
             var rect = new Rectangle(1, 1, Width - 3, Height - 3);
             _collapseToggleRect = rect;
+            int inset = LogicalToDeviceUnits(18);
             using (var shadow = new SolidBrush(Color.FromArgb(42, 0, 0, 0)))
-            using (var shadowPath = RoundedRect(new Rectangle(rect.X + 1, rect.Y + 2, rect.Width, rect.Height), 18))
+            using (var shadowPath = RoundedRect(new Rectangle(rect.X + 1, rect.Y + 2, rect.Width, rect.Height), inset))
             {
                 g.FillPath(shadow, shadowPath);
             }
 
-            using (var path = RoundedRect(rect, 18))
+            using (var path = RoundedRect(rect, inset))
             using (var bg = new LinearGradientBrush(rect,
                 BlendWithAlpha(ToggleBackColor, Color.FromArgb(18, 21, 28), 0.72F, 222),
                 BlendWithAlpha(ToggleBackColor, Color.FromArgb(18, 21, 28), 0.86F, 226),
@@ -551,64 +557,44 @@ public class NoticeItem
                 g.DrawPath(border, path);
             }
 
+            var toggle = PaintCollapseToggle(g, true, Height);
             using var titleFont = new Font("Microsoft YaHei UI", 11F, FontStyle.Bold);
             TextRenderer.DrawText(g,
                 NoticeTitle,
                 titleFont,
-                new Rectangle(18, 1, Math.Max(40, Width - 68), Height - 2),
+                new Rectangle(inset, 1, Math.Max(0, toggle.Left - inset - LogicalToDeviceUnits(11)), Height - 2),
                 Color.White,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
-
-            PaintCollapseToggle(g, true);
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix |
+                TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
         }
 
-        private void PaintCollapseToggle(Graphics g, bool collapsed)
+        private Rectangle PaintCollapseToggle(Graphics g, bool collapsed, int headerHeight)
         {
-            int size = collapsed ? 22 : 28;
-            int x = collapsed ? Width - size - 17 : Width - size - 10;
-            int y = collapsed ? (Height - size) / 2 : 9;
-            var iconRect = new Rectangle(x, y, size, size);
-            if (!collapsed) _collapseToggleRect = iconRect;
+            int right = LogicalToDeviceUnits(collapsed ? 17 : 10);
+            int band = Math.Min(Height, headerHeight);
+            int size = Math.Min(LogicalToDeviceUnits(collapsed ? 20 : 24),
+                Math.Min(Width - right, band - LogicalToDeviceUnits(8)));
+            if (size <= 0) return Rectangle.Empty;
+            var bounds = new Rectangle(Width - right - size, (band - size) / 2, size, size);
+            using var bg = new SolidBrush(Color.FromArgb(collapsed ? 22 : 54, Color.White));
+            g.FillEllipse(bg, bounds);
 
-            using var path = RoundedRect(iconRect, size / 2);
-            if (collapsed)
-            {
-                using var hover = new SolidBrush(Color.FromArgb(22, 255, 255, 255));
-                g.FillPath(hover, path);
-            }
-            else
-            {
-                using var bg = new SolidBrush(Color.FromArgb(54, 255, 255, 255));
-                g.FillPath(bg, path);
-            }
-
-            using var pen = new Pen(Color.FromArgb(225, 255, 255, 255), 2F)
+            float cx = bounds.Left + size / 2F;
+            float cy = bounds.Top + size / 2F;
+            float dx = size * (collapsed ? 0.18F : 0.22F);
+            float dy = dx * (collapsed ? -0.5F : 0.5F);
+            using var pen = new Pen(Color.FromArgb(225, Color.White), size * (collapsed ? 1.8F / 22 : 2F / 28))
             {
                 StartCap = LineCap.Round,
                 EndCap = LineCap.Round,
                 LineJoin = LineJoin.Round,
             };
-
-            if (collapsed)
-            {
-                using var arrowPen = new Pen(Color.FromArgb(224, 255, 255, 255), 1.8F)
-                {
-                    StartCap = LineCap.Round,
-                    EndCap = LineCap.Round,
-                    LineJoin = LineJoin.Round,
-                };
-                var p1 = new PointF(iconRect.Left + size * 0.32F, iconRect.Top + size * 0.58F);
-                var p2 = new PointF(iconRect.Left + size * 0.50F, iconRect.Top + size * 0.40F);
-                var p3 = new PointF(iconRect.Left + size * 0.68F, iconRect.Top + size * 0.58F);
-                g.DrawLines(arrowPen, new[] { p1, p2, p3 });
-            }
-            else
-            {
-                var p1 = new PointF(iconRect.Left + size * 0.28F, iconRect.Top + size * 0.40F);
-                var p2 = new PointF(iconRect.Left + size * 0.50F, iconRect.Top + size * 0.62F);
-                var p3 = new PointF(iconRect.Left + size * 0.72F, iconRect.Top + size * 0.40F);
-                g.DrawLines(pen, new[] { p1, p2, p3 });
-            }
+            g.DrawLines(pen, new[] {
+                new PointF(cx - dx, cy - dy),
+                new PointF(cx, cy + dy),
+                new PointF(cx + dx, cy - dy)
+            });
+            return bounds;
         }
 
         private static Color BlendWithAlpha(Color baseColor, Color mixColor, float amount, int alpha)
@@ -809,7 +795,7 @@ public class NoticeItem
                     ? value
                     : active ? 1F : 0F;
                 var maxSize = TextRenderer.MeasureText(category, activeFont, Size.Empty, TextFormatFlags.NoPadding);
-                int tabW = Math.Min(Math.Max(maxSize.Width + 16, 48), 86);
+                int tabW = maxSize.Width + 16;
                 if (currentX + tabW > x + width) break;
 
                 using var font = new Font(
@@ -818,7 +804,7 @@ public class NoticeItem
                     FontStyle.Bold);
                 var size = TextRenderer.MeasureText(category, font, Size.Empty, TextFormatFlags.NoPadding);
                 int textAlpha = ClampAlpha((int)Math.Round(120 + 135 * progress));
-                var tabRect = new Rectangle(currentX, y, tabW, 28);
+                var tabRect = new Rectangle(currentX, y, tabW, activeFont.Height + 4);
                 _categoryHits.Add(new CategoryHit(tabRect, category));
                 TextRenderer.DrawText(g, category, font, tabRect,
                     Color.FromArgb(textAlpha, 255, 255, 255),
@@ -828,7 +814,7 @@ public class NoticeItem
                     int underlineWidth = Math.Max(18, Math.Min(tabW - 8, (int)(maxSize.Width * 0.72F)));
                     activeUnderline = new RectangleF(
                         currentX + Math.Max(0, (maxSize.Width - underlineWidth) / 2F),
-                        y + 25,
+                        y + activeFont.Height + 2,
                         underlineWidth,
                         3);
                 }
@@ -959,10 +945,32 @@ public class NoticeItem
 
         private int GetBannerThumbnailWidth()
         {
-            if (CurrentBannerImage == null || Width < 410)
-                return 0;
+            var image = CurrentBannerImage;
+            if (image == null || Height <= 16) return 0;
+            int imageWidth = (int)Math.Round((Height - 16) * (double)image.Width / image.Height);
+            // Keep the image aspect ratio and reserve readable space for the list.
+            int textWidth = LogicalToDeviceUnits(280);
+            return Width >= imageWidth + textWidth + 36 ? imageWidth : 0;
+        }
 
-            return Width >= 560 ? 242 : 154;
+        public int GetExpandedHeight(int baseHeight, int availableWidth, int availableHeight)
+        {
+            var image = CurrentBannerImage;
+            if (image == null) return baseHeight;
+
+            // Enlarge the banner only when the three rows retain enough space.
+            int maxWidth = availableWidth - LogicalToDeviceUnits(320) - 36;
+            int maxHeight = 16 + (int)Math.Floor(maxWidth * (double)image.Height / image.Width);
+            int preferred = baseHeight + LogicalToDeviceUnits(14);
+            return Math.Max(baseHeight, Math.Min(preferred, Math.Min(availableHeight, maxHeight)));
+        }
+
+        public int GetPreferredExpandedWidth(int height)
+        {
+            var image = CurrentBannerImage;
+            int imageWidth = image == null ? 0 : (int)Math.Round(
+                Math.Max(0, height - 16) * (double)image.Width / image.Height);
+            return imageWidth + LogicalToDeviceUnits(360) + 36;
         }
 
         private static bool NearlySame(RectangleF a, RectangleF b, float tolerance = 0.1F) =>
@@ -1075,6 +1083,7 @@ public class NoticeItem
 
         private static void DrawCoverImage(Graphics g, Image image, Rectangle dst)
         {
+            if (dst.Width <= 0 || dst.Height <= 0) return;
             if (image == null)
             {
                 using var empty = new LinearGradientBrush(dst, Color.FromArgb(40, 80, 120), Color.FromArgb(18, 20, 26), 45F);
@@ -1082,21 +1091,12 @@ public class NoticeItem
                 return;
             }
 
-            float srcRatio = (float)image.Width / image.Height;
-            float dstRatio = (float)dst.Width / dst.Height;
-            RectangleF src;
-            if (srcRatio > dstRatio)
-            {
-                float srcW = image.Height * dstRatio;
-                src = new RectangleF((image.Width - srcW) / 2f, 0, srcW, image.Height);
-            }
-            else
-            {
-                float srcH = image.Width / dstRatio;
-                src = new RectangleF(0, (image.Height - srcH) / 2f, image.Width, srcH);
-            }
-
-            g.DrawImage(image, dst, src, GraphicsUnit.Pixel);
+            // The viewport follows the active image's aspect ratio. Each adjacent
+            // slide also uses its own aspect ratio rather than adding letterboxes.
+            float width = dst.Height * (float)image.Width / image.Height;
+            var fitted = new RectangleF(dst.X + (dst.Width - width) / 2F,
+                dst.Y, width, dst.Height);
+            g.DrawImage(image, fitted, new RectangleF(0, 0, image.Width, image.Height), GraphicsUnit.Pixel);
         }
 
         private static GraphicsPath RoundedRect(Rectangle rect, int radius)
@@ -1114,7 +1114,8 @@ public class NoticeItem
         private bool IsInsidePanel(Point location)
         {
             if (Width <= 0 || Height <= 0) return false;
-            using var path = RoundedRect(new Rectangle(1, 1, Width - 3, Height - 3), 16);
+            using var path = RoundedRect(new Rectangle(1, 1, Width - 3, Height - 3),
+                IsCollapsed ? LogicalToDeviceUnits(18) : 16);
             return path.IsVisible(location);
         }
 

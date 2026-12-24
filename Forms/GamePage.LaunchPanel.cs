@@ -221,7 +221,13 @@ namespace XelLauncher.Forms
             panelLaunch.Controls.Add(GameStart);
             panelLaunch.Controls.Add(floatMenu);
 
-            DpiChangedAfterParent += (s, e) => ApplyLaunchPanelLayout();
+            VisibleChanged += (s, e) => { if (Visible) ApplyLaunchPanelLayout(); };
+            GameStart.TextChanged += (s, e) => ApplyLaunchPanelLayout();
+            HandleCreated += (s, e) => BeginInvoke(RefreshGameLayout);
+            DpiChangedAfterParent += (s, e) =>
+            {
+                if (IsHandleCreated) BeginInvoke(RefreshGameLayout);
+            };
 
         }
 
@@ -243,13 +249,25 @@ namespace XelLauncher.Forms
 
         private void ApplyLaunchPanelLayout()
         {
-            if (panelLaunch == null || GameStart == null || floatMenu == null) return;
+            if (!IsHandleCreated || panelLaunch == null || GameStart == null || floatMenu == null) return;
+
+            // Always derive device bounds from design values; never scale existing bounds.
+            using var graphics = CreateGraphics();
+            var textSize = TextRenderer.MeasureText(graphics, GameStart.Text, GameStart.Font);
+            var height = Math.Max(LogicalToDeviceUnits(52), textSize.Height + LogicalToDeviceUnits(16));
+            GameStart.Size = new Size(Math.Max(LogicalToDeviceUnits(164),
+                textSize.Width + textSize.Height + LogicalToDeviceUnits(40)), height);
+            accountSelect.Size = new Size(LogicalToDeviceUnits(164), height);
+            btnAccountManage.Size = new Size(LogicalToDeviceUnits(44), LogicalToDeviceUnits(44));
+            btnPreload.Size = new Size(height, height);
+            floatMenu.Size = new Size(LogicalToDeviceUnits(48), LogicalToDeviceUnits(48));
+            panelLaunch.Height = height;
 
             var hasAccounts = btnAccountManage?.Visible == true && accountSelect?.Visible == true;
             var hasPreload = btnPreload?.Visible == true;
             var x = 0;
-            var compactGap = ScaleLaunchPanelValue(4);
-            var regularGap = ScaleLaunchPanelValue(8);
+            var compactGap = LogicalToDeviceUnits(4);
+            var regularGap = LogicalToDeviceUnits(8);
 
             if (hasAccounts)
             {
@@ -267,18 +285,13 @@ namespace XelLauncher.Forms
             GameStart.Location = new Point(x, 0);
             x = GameStart.Right + regularGap;
 
-            floatMenu.Location = new Point(x, ScaleLaunchPanelValue(2));
+            floatMenu.Location = new Point(x, LogicalToDeviceUnits(2));
             x = floatMenu.Right;
 
             panelLaunch.Width = x;
             PositionLaunchPanel();
             PositionNoticePanel();
-        }
-
-        private int ScaleLaunchPanelValue(int value)
-        {
-            var dpi = DeviceDpi > 0 ? DeviceDpi : 96;
-            return Math.Max(1, (int)Math.Round(value * dpi / 96F));
+            Debug.WriteLine($"[DPI] Launch Config={AntdUI.Config.Dpi} Device={DeviceDpi} Form={FindForm()?.DeviceDpi} Start={GameStart.Size} Panel={panelLaunch.Size} Account={accountSelect?.Size} FontPt={GameStart.Font.Size} FontHeight={GameStart.Font.Height} Text={TextRenderer.MeasureText(GameStart.Text, GameStart.Font)} Handle={IsHandleCreated}");
         }
 
         private void ResetInstallStateAfterDownloadCacheClear(string path)

@@ -205,7 +205,7 @@ namespace XelLauncher.Forms
             0,
             _scrollContentHeight - Math.Max(0, ClientSize.Height - Padding.Vertical));
 
-        private void SetScrollOffset(int value)
+        internal void SetScrollOffset(int value)
         {
             value = Math.Max(0, Math.Min(MaxScrollOffset, value));
             if (_scrollOffset == value) return;
@@ -223,7 +223,7 @@ namespace XelLauncher.Forms
             int lines = SystemInformation.MouseWheelScrollLines;
             int step = lines < 0
                 ? Math.Max(1, ClientSize.Height - Padding.Vertical)
-                : Math.Max(1, lines) * Math.Max(Font.Height, 16);
+                : Math.Max(1, lines) * Math.Max(Font.Height, LogicalToDeviceUnits(16));
             SetScrollOffset(_scrollOffset - notches * step);
             ShowOverlayScrollBar();
             if (e is HandledMouseEventArgs handled)
@@ -233,16 +233,16 @@ namespace XelLauncher.Forms
 
         private Rectangle GetScrollTrackBounds()
         {
-            int width = Math.Max(8, (int)Math.Round(12F * DeviceDpi / 96F));
+            int width = LogicalToDeviceUnits(12);
             return new Rectangle(ClientSize.Width - width, 0, width, ClientSize.Height);
         }
 
         private Rectangle GetScrollThumbBounds()
         {
             var track = GetScrollTrackBounds();
-            int barWidth = Math.Max(3, (int)Math.Round(4F * DeviceDpi / 96F));
-            int rightInset = Math.Max(2, (int)Math.Round(2F * DeviceDpi / 96F));
-            int minHeight = Math.Max(24, (int)Math.Round(32F * DeviceDpi / 96F));
+            int barWidth = LogicalToDeviceUnits(4);
+            int rightInset = LogicalToDeviceUnits(2);
+            int minHeight = LogicalToDeviceUnits(32);
             int thumbHeight = Math.Max(
                 minHeight,
                 (int)Math.Round(track.Height * (double)track.Height / Math.Max(track.Height, _scrollContentHeight)));

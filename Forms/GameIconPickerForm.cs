@@ -1,7 +1,6 @@
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
-using System.IO;
 using System.Windows.Forms;
 using XelLauncher.Helpers;
 using XelLauncher.Models;
@@ -90,6 +89,18 @@ namespace XelLauncher.Forms
 
         private class CardPanel : Panel
         {
+            private sealed class PaintTransformScope : IDisposable
+            {
+                private readonly Graphics _graphics;
+                private readonly GraphicsState _state;
+                public PaintTransformScope(Graphics graphics)
+                {
+                    _graphics = graphics;
+                    _state = graphics.Save();
+                }
+                public void Dispose() => _graphics.Restore(_state);
+            }
+
             private readonly string _iconName;
             private readonly string _label;
             private Bitmap _icon;
@@ -101,7 +112,8 @@ namespace XelLauncher.Forms
                 _iconName = iconName;
                 _label = label;
                 DoubleBuffered = true;
-                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                         ControlStyles.ResizeRedraw, true);
                 _icon = LoadIcon(iconName);
                 _accent = accent;
                 UpdateTheme(AntdUI.Config.IsDark);
@@ -135,7 +147,13 @@ namespace XelLauncher.Forms
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
-                var rect = new Rectangle(1, 1, Width - 3, Height - 3);
+                // Draw within the host-scaled card; do not scale controls or fonts again.
+                float scale = Math.Min(Width / 120F, Height / 110F);
+                using var stateScope = new PaintTransformScope(g);
+                g.TranslateTransform((Width - 120F * scale) / 2F, (Height - 110F * scale) / 2F);
+                g.ScaleTransform(scale, scale);
+
+                var rect = new Rectangle(1, 1, 117, 107);
                 int r = 10;
 
                 using var bgBrush = new SolidBrush(_hovered ? _bgHover : _bgNormal);
@@ -148,22 +166,37 @@ namespace XelLauncher.Forms
 
                 if (_icon != null)
                 {
-                    int iconSize = 56;
-                    int ix = (Width - iconSize) / 2;
-                    int iy = 18;
-                    g.DrawImage(_icon, new Rectangle(ix, iy, iconSize, iconSize));
+                    // Sample the original ICO frame once, aligned to physical pixels.
+                    var saved = g.Save();
+                    g.ResetTransform();
+                    int size = Math.Max(1, (int)Math.Round(56 * scale));
+                    int top = (int)Math.Round((Height - 110 * scale) / 2 + 18 * scale);
+                    var bounds = new Rectangle((Width - size) / 2, top, size, size);
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.PixelOffsetMode = PixelOffsetMode.Half;
+                    using var attributes = new System.Drawing.Imaging.ImageAttributes();
+                    attributes.SetWrapMode(WrapMode.TileFlipXY);
+                    g.DrawImage(_icon, bounds, 0, 0, _icon.Width, _icon.Height, GraphicsUnit.Pixel, attributes);
+                    g.Restore(saved);
                 }
 
                 using var foreBrush = new SolidBrush(_fore);
-                var textRect = new Rectangle(4, Height - 36, Width - 8, 32);
-                var sf = new StringFormat
+                var textRect = new Rectangle(4, 74, 112, 32);
+                using var sf = new StringFormat
                 {
                     Alignment = StringAlignment.Center,
                     LineAlignment = StringAlignment.Center,
                     Trimming = StringTrimming.EllipsisCharacter,
                 };
-                using var font = new Font("Microsoft YaHei UI", 8.5F);
+                using var font = new Font("Microsoft YaHei UI", 8.5F * 96F / 72F, FontStyle.Regular, GraphicsUnit.Pixel);
+                System.Diagnostics.Debug.WriteLine($"[DPI] Picker Config={AntdUI.Config.Dpi} Device={DeviceDpi} Form={FindForm()?.DeviceDpi} Card={Size} GraphicsDpi={g.DpiY} DesignScale={scale} IconSize={Math.Round(56 * scale)} TextRect={textRect} FontPt={font.Size} FontHeight={font.Height}");
                 g.DrawString(_label, font, foreBrush, textRect, sf);
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing) _icon?.Dispose();
+                base.Dispose(disposing);
             }
 
             private static GraphicsPath RoundRect(Rectangle r, int radius)
@@ -180,27 +213,10 @@ namespace XelLauncher.Forms
 
             private static Bitmap LoadIcon(string key)
             {
-                try
-                {
-                    string basePath = Path.Combine(AppContext.BaseDirectory, "Resources", "Icon");
-                    var channel = GameChannelCatalog.Get(key);
-                    string file = channel?.IconFileName;
-                    if (file == null) return null;
-                    string full = Path.Combine(basePath, file);
-                    if (!File.Exists(full))
-                        full = Path.Combine(AppContext.BaseDirectory, "Resources", file);
-                    if (!File.Exists(full)) return null;
-                    using var ico = new Icon(full, new Size(256, 256));
-                    var src = ico.ToBitmap();
-                    var dst = new Bitmap(56, 56);
-                    using var g = Graphics.FromImage(dst);
-                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                    g.DrawImage(src, 0, 0, 56, 56);
-                    return channel?.RoundIconCorners == true
-                        ? ApplyRoundedCorners(dst, 12)
-                        : dst;
-                }
-                catch { return null; }
+                var source = LauncherIcon.LoadGame(key);
+                if (source == null || GameChannelCatalog.Get(key)?.RoundIconCorners != true) return source;
+                using (source)
+                    return ApplyRoundedCorners(source, (int)Math.Round(source.Width * 12D / 56D));
             }
 
             private static Bitmap ApplyRoundedCorners(Bitmap src, int radius)

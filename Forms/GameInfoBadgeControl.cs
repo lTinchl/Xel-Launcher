@@ -10,7 +10,7 @@ namespace XelLauncher.Forms
     internal sealed class GameInfoBadgeControl : Control
     {
         private const int PanelHeight = 24;
-        private int S(int value) => Math.Max(1, (int)Math.Round(value * DeviceDpi / 96F));
+        private int S(int value) => LogicalToDeviceUnits(value);
         private int ScaledPanelHeight => Math.Max(S(PanelHeight), Font.Height + S(10));
         private const int HorizontalPadding = 9;
         private const int SectionGap = 7;

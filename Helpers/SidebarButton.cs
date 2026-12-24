@@ -10,6 +10,7 @@ namespace XelLauncher.Helpers
     {
         [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public System.Drawing.Bitmap GameIcon { get; set; }
+        private readonly bool _roundIconCorners;
         private bool _selected;
         private bool _hovered;
         private readonly Timer _animationTimer;
@@ -47,10 +48,11 @@ namespace XelLauncher.Helpers
             }
         }
 
-        public SidebarButton()
+        public SidebarButton(bool roundIconCorners = false)
         {
+            _roundIconCorners = roundIconCorners;
             DoubleBuffered = true;
-            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor | ControlStyles.ResizeRedraw, true);
             BackColor = System.Drawing.Color.Transparent;
             _animationTimer = new Timer { Interval = AnimationFrameHelper.GetFrameInterval(this) };
             _animationTimer.Tick += AnimationTimer_Tick;
@@ -74,7 +76,7 @@ namespace XelLauncher.Helpers
         {
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            float scale = DeviceDpi / 96F;
+            float scale = Math.Min(Width / 88F, Height / 64F);
 
             float active = Math.Max(_selectedProgress, _hoverProgress * 0.72F);
 
@@ -94,7 +96,7 @@ namespace XelLauncher.Helpers
                     : Color.FromArgb(128, 128, 128);
                 int fillAlpha = (int)Math.Round(8 + 34 * _selectedProgress + 14 * _hoverProgress);
                 int borderAlpha = (int)Math.Round(36 + 132 * _selectedProgress + 42 * _hoverProgress);
-                float borderWidth = 1F + _selectedProgress * 0.8F;
+                float borderWidth = ScaleDpi(1F + _selectedProgress * 0.8F, scale);
 
                 using var brush = new SolidBrush(Color.FromArgb(Clamp(fillAlpha, 0, 76), color));
                 using var path = RoundRect(rect, radius);
@@ -115,10 +117,18 @@ namespace XelLauncher.Helpers
 
             if (GameIcon != null)
             {
-                int iconSize = Math.Min(ScaleDpi(44, scale), Math.Min(Width, Height) - ScaleDpi(12, scale));
-                int ix = (Width - iconSize) / 2;
-                int iy = (Height - iconSize) / 2;
-                g.DrawImage(GameIcon, new Rectangle(ix, iy, iconSize, iconSize));
+                int size = Math.Min(LogicalToDeviceUnits(44), Math.Min(Width, Height) - LogicalToDeviceUnits(12));
+                if (size < 2) return;
+                var rect = new Rectangle((Width - size) / 2, (Height - size) / 2, size, size);
+                var state = g.Save();
+                if (_roundIconCorners)
+                {
+                    using var path = RoundRect(rect, Math.Min(size / 2, LogicalToDeviceUnits(10)));
+                    g.SetClip(path, CombineMode.Intersect);
+                }
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.DrawImage(GameIcon, rect);
+                g.Restore(state);
             }
         }
 
@@ -129,6 +139,8 @@ namespace XelLauncher.Helpers
                 _animationTimer.Stop();
                 _animationTimer.Tick -= AnimationTimer_Tick;
                 _animationTimer.Dispose();
+                GameIcon?.Dispose();
+                GameIcon = null;
             }
             base.Dispose(disposing);
         }
@@ -221,7 +233,7 @@ namespace XelLauncher.Helpers
             base.OnPaint(e);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using var brush = new SolidBrush(Color.FromArgb(210, _accentColor));
-            using var path = RoundRect(new RectangleF(0, 0, Width, Height), Math.Max(2, (int)Math.Round(DeviceDpi / 96F * 2F)));
+            using var path = RoundRect(new RectangleF(0, 0, Width, Height), LogicalToDeviceUnits(2));
             e.Graphics.FillPath(brush, path);
         }
 

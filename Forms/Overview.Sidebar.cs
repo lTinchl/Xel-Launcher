@@ -22,36 +22,19 @@ namespace XelLauncher.Forms
 
         public void RebuildSidebar()
         {
+            StopSidebarReorderAnimation(false);
             panelSidebarItems.Controls.Clear();
+            foreach (var button in _sidebarBtns) button.Dispose();
             _sidebarBtns.Clear();
 
             var config = ConfigHelper.Load();
             foreach (var game in config.Games)
             {
                 var g = game;
-                var btn = new SidebarButton();
-                btn.Width = SidebarButtonWidth;
-                btn.Height = SidebarButtonHeight;
-                btn.Margin = new Padding(2);
+                var btn = new SidebarButton(GameChannelCatalog.Get(g.IconName)?.RoundIconCorners == true);
                 btn.Cursor = Cursors.Hand;
                 btn.ShowSelectionBar = false;
-                try
-                {
-                    var ico = GetSidebarIcon(g.IconName);
-                    if (ico != null)
-                    {
-                        var src = ico.ToBitmap();
-                        var iconSize = SidebarIconSize;
-                        var dst = new System.Drawing.Bitmap(iconSize, iconSize);
-                        using var g2 = System.Drawing.Graphics.FromImage(dst);
-                        g2.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-                        g2.DrawImage(src, 0, 0, iconSize, iconSize);
-                        btn.GameIcon = GameChannelCatalog.Get(g.IconName)?.RoundIconCorners == true
-                            ? ApplyRoundedCorners(dst, ScaleForDpi(10))
-                            : dst;
-                    }
-                }
-                catch { }
+                btn.GameIcon = LauncherIcon.LoadGame(g.IconName);
                 btn.Click += (s, e) =>
                 {
                     if (_suppressSidebarClick)
@@ -100,7 +83,8 @@ namespace XelLauncher.Forms
             if (_dragBtn == null || e.Button != MouseButtons.Left) return;
             if (!_isDragging)
             {
-                if (Math.Abs(e.X - _dragStartPos.X) < 4 && Math.Abs(e.Y - _dragStartPos.Y) < 4) return;
+                int threshold = ScaleForDpi(4);
+                if (Math.Abs(e.X - _dragStartPos.X) < threshold && Math.Abs(e.Y - _dragStartPos.Y) < threshold) return;
                 _isDragging = true;
             }
             var posInPanel = panelSidebarItems.PointToClient(_dragBtn.PointToScreen(e.Location));
@@ -172,6 +156,7 @@ namespace XelLauncher.Forms
             for (int i = 0; i < count; i++)
             {
                 var control = panelSidebarItems.Controls[i];
+                control.Margin = new Padding(ScaleForDpi(2));
                 control.Bounds = GetSidebarButtonBounds(i);
                 if (invalidate) control.Invalidate();
             }
@@ -319,44 +304,6 @@ namespace XelLauncher.Forms
             Math.Abs(a.Y - b.Y) <= tolerance &&
             Math.Abs(a.Width - b.Width) <= tolerance &&
             Math.Abs(a.Height - b.Height) <= tolerance;
-
-        private static System.Drawing.Bitmap ApplyRoundedCorners(System.Drawing.Bitmap src, int radius)
-        {
-            var dst = new System.Drawing.Bitmap(src.Width, src.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-            using var g = System.Drawing.Graphics.FromImage(dst);
-            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            g.Clear(System.Drawing.Color.Transparent);
-            var rect = new System.Drawing.Rectangle(0, 0, src.Width, src.Height);
-            int d = radius * 2;
-            using var path = new System.Drawing.Drawing2D.GraphicsPath();
-            path.AddArc(rect.X, rect.Y, d, d, 180, 90);
-            path.AddArc(rect.Right - d, rect.Y, d, d, 270, 90);
-            path.AddArc(rect.Right - d, rect.Bottom - d, d, d, 0, 90);
-            path.AddArc(rect.X, rect.Bottom - d, d, d, 90, 90);
-            path.CloseFigure();
-            g.SetClip(path);
-            g.DrawImage(src, rect);
-            return dst;
-        }
-
-        private System.Drawing.Icon GetSidebarIcon(string iconName)
-        {
-            try
-            {
-                string basePath = System.IO.Path.Combine(AppContext.BaseDirectory, "Resources", "Icon");
-                string file = string.Equals(
-                    iconName, "official", StringComparison.OrdinalIgnoreCase)
-                    ? "official.ico"
-                    : GameChannelCatalog.Get(iconName)?.IconFileName;
-                if (file == null) return null;
-                string fullPath = System.IO.Path.Combine(basePath, file);
-                if (!System.IO.File.Exists(fullPath))
-                    fullPath = System.IO.Path.Combine(AppContext.BaseDirectory, "Resources", file);
-                if (!System.IO.File.Exists(fullPath)) return null;
-                return new System.Drawing.Icon(fullPath, new System.Drawing.Size(256, 256));
-            }
-            catch { return null; }
-        }
 
         private void btnSidebarManage_Click(object sender, EventArgs e)
         {

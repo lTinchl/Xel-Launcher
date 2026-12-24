@@ -75,7 +75,7 @@ internal sealed class GameDataPanel : Control
     private int headerHeight;
     private int rowHeight;
     private int bodyHeight;
-    private int S(int value) => Math.Max(1, (int)Math.Round(value * DeviceDpi / 96F));
+    private int S(int value) => LogicalToDeviceUnits(value);
     private string[] SummaryCells => summary.Split(new[] { "    " }, 2, StringSplitOptions.None);
     private string SanityPrefix => Localizer.GetRequiredString("App.Game.Dashboard.Sanity") + " ";
     private string Identity => details.Contains("\n" + SanityPrefix) ? details.Substring(0, details.IndexOf("\n" + SanityPrefix, StringComparison.Ordinal)) : "";

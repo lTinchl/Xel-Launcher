@@ -74,7 +74,7 @@ namespace XelLauncher.Forms
         {
             if (_gameInfoBadge == null || _gameInfoBadge.IsDisposed || _coverPictureBox == null) return;
 
-            int left = (int)Math.Round(14 * _gameInfoBadge.DeviceDpi / 96F);
+            int left = LogicalToDeviceUnits(14);
             int top = left;
             int maxX = Math.Max(0, _coverPictureBox.ClientSize.Width - _gameInfoBadge.Width - left);
             _gameInfoBadge.Location = new Point(Math.Min(left, maxX), top);

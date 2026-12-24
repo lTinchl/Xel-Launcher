@@ -120,6 +120,7 @@ namespace XelLauncher.Models
         /// </summary>
         public string ThemeMode { get; set; } = "system";
         public bool UseHardLink { get; set; } = false;              // 切服时使用硬链接（false=强制文件复制）
+        public bool AllowDualLaunch { get; set; }
         public List<string> ServerPayloadAutoUpdateProfiles { get; set; } =
             GameChannelCatalog.CreateDefaultServerPayloadProfileIds();
         public Dictionary<string, CachedGameStatus> GameStatusCache { get; set; } = new();

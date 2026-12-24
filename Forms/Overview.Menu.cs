@@ -27,6 +27,7 @@ namespace XelLauncher.Forms
             cfg.CloseAfterLaunch = setting.CloseAfterLaunch;
             cfg.HideToTrayOnLaunch = setting.HideToTrayOnLaunch;
             cfg.UseHardLink = setting.UseHardLink;
+            cfg.AllowDualLaunch = setting.AllowDualLaunch;
             cfg.CheckGameUpdates = setting.CheckGameUpdates;
             cfg.UpdateDownloadSource = setting.UpdateDownloadSource;
             cfg.ArchiveLauncherImages = setting.ArchiveLauncherImages;

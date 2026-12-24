@@ -61,6 +61,17 @@ namespace XelLauncher.Helpers
             return created;
         }
 
+        internal static bool HasMultipleLinks(string path)
+        {
+            using var handle = CreateFileNative(ToExtendedLengthPath(path), 0,
+                FileShare.ReadWrite | FileShare.Delete, IntPtr.Zero,
+                FileMode.Open, FileAttributes.Normal, IntPtr.Zero);
+            if (handle.IsInvalid || !GetFileInformationByHandle(handle, out var info))
+                throw new IOException($"无法读取文件链接数：{path}",
+                    new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error()));
+            return info.NumberOfLinks > 1;
+        }
+
         public static bool AreSameFile(string left, string right)
         {
             try

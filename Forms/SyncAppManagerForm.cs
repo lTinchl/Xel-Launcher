@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
@@ -98,7 +98,10 @@ namespace XelLauncher.Forms
 
         private void RefreshList()
         {
+            // Rebuilt controls reuse host-scaled spacing; initial construction uses a ratio of 1.
+            int LayoutPixels(int value) => (int)Math.Round(value * _listPanel.Padding.Top / 8F);
             _listPanel.Controls.Clear();
+            _listPanel.AutoScrollMinSize = Size.Empty;
             var cfg = ConfigHelper.Load();
             var entry = cfg.Games.Find(g => g.IconName == _game.IconName);
             var apps = entry?.SyncApps ?? new List<SyncApp>();
@@ -107,16 +110,16 @@ namespace XelLauncher.Forms
             {
                 var pnlEmpty = new Panel
                 {
-                    Location = new Point(0, 80),
-                    Size = new Size(328, 80),
+                    Location = new Point(LayoutPixels(0), LayoutPixels(80)),
+                    Size = new Size(LayoutPixels(328), LayoutPixels(80)),
                     BackColor = AntdUI.Config.IsDark ? AppTheme.DarkBackground : Color.White,
                 };
 
                 var lblEmpty = new AntdUI.Label
                 {
                     Text = Localizer.GetRequiredString("App.Sync.Empty"),
-                    Location = new Point(0, 0),
-                    Size = new Size(328, 28),
+                    Location = new Point(LayoutPixels(0), LayoutPixels(0)),
+                    Size = new Size(LayoutPixels(328), LayoutPixels(28)),
                     Font = new Font("Microsoft YaHei UI", 10F),
                     ForeColor = AntdUI.Config.IsDark ? AppTheme.DarkForegroundSecondary : Color.FromArgb(180, 180, 180),
                     TextAlign = ContentAlignment.MiddleCenter,
@@ -125,8 +128,8 @@ namespace XelLauncher.Forms
                 var lblEmptySub = new AntdUI.Label
                 {
                     Text = Localizer.GetRequiredString("App.Sync.EmptySub"),
-                    Location = new Point(0, 28),
-                    Size = new Size(328, 24),
+                    Location = new Point(LayoutPixels(0), LayoutPixels(28)),
+                    Size = new Size(LayoutPixels(328), LayoutPixels(24)),
                     ForeColor = AntdUI.Config.IsDark ? AppTheme.DarkForegroundSecondary : Color.FromArgb(200, 200, 200),
                     TextAlign = ContentAlignment.MiddleCenter,
                 };
@@ -137,15 +140,15 @@ namespace XelLauncher.Forms
                 return;
             }
 
-            int y = 8;
+            int y = LayoutPixels(8);
             foreach (var app in apps)
             {
                 var appCopy = app;
 
                 var card = new Panel
                 {
-                    Location = new Point(16, y),
-                    Size = new Size(316, 56),
+                    Location = new Point(LayoutPixels(16), y),
+                    Size = new Size(LayoutPixels(316), LayoutPixels(56)),
                     BackColor = AntdUI.Config.IsDark ? AppTheme.DarkSurface : Color.FromArgb(250, 250, 250),
                 };
 
@@ -167,8 +170,8 @@ namespace XelLauncher.Forms
 
                 var picIcon = new PictureBox
                 {
-                    Location = new Point(12, 12),
-                    Size = new Size(32, 32),
+                    Location = new Point(LayoutPixels(12), LayoutPixels(12)),
+                    Size = new Size(LayoutPixels(32), LayoutPixels(32)),
                     SizeMode = PictureBoxSizeMode.Zoom,
                     BackColor = Color.Transparent,
                 };
@@ -182,8 +185,8 @@ namespace XelLauncher.Forms
                 var lblName = new Label
                 {
                     Text = appCopy.Name,
-                    Location = new Point(52, 10),
-                    Size = new Size(196, 20),
+                    Location = new Point(LayoutPixels(52), LayoutPixels(10)),
+                    Size = new Size(LayoutPixels(196), LayoutPixels(20)),
                     Font = new Font("Microsoft YaHei UI", 9.5F),
                     ForeColor = AntdUI.Config.IsDark ? AppTheme.DarkForeground : Color.FromArgb(30, 30, 30),
                     BackColor = Color.Transparent,
@@ -193,8 +196,8 @@ namespace XelLauncher.Forms
                 var lblPath = new Label
                 {
                     Text = appCopy.Path,
-                    Location = new Point(52, 30),
-                    Size = new Size(196, 18),
+                    Location = new Point(LayoutPixels(52), LayoutPixels(30)),
+                    Size = new Size(LayoutPixels(196), LayoutPixels(18)),
                     Font = new Font("Microsoft YaHei UI", 7.5F),
                     ForeColor = AntdUI.Config.IsDark ? AppTheme.DarkForegroundSecondary : Color.FromArgb(160, 160, 160),
                     BackColor = Color.Transparent,
@@ -204,8 +207,8 @@ namespace XelLauncher.Forms
                 var btnDel = new AntdUI.Button
                 {
                     Text = Localizer.GetRequiredString("App.Sync.BtnDelete"),
-                    Location = new Point(256, 13),
-                    Size = new Size(52, 28),
+                    Location = new Point(LayoutPixels(256), LayoutPixels(13)),
+                    Size = new Size(LayoutPixels(52), LayoutPixels(28)),
                     Ghost = true,
                     ForeColor = Color.FromArgb(255, 77, 79),
                 };
@@ -224,10 +227,10 @@ namespace XelLauncher.Forms
                 card.Controls.Add(btnDel);
                 _listPanel.Controls.Add(card);
 
-                y += 64;
+                y += LayoutPixels(64);
             }
 
-            _listPanel.AutoScrollMinSize = new Size(0, y + 8);
+            _listPanel.AutoScrollMinSize = new Size(0, y + LayoutPixels(8));
         }
 
         private void AddApp()

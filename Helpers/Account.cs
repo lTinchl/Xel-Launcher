@@ -73,6 +73,20 @@ namespace XelLauncher.Helpers
             return name;
         }
 
+        internal static async Task StopDetectionForDualLaunchAsync(GameFamily family)
+        {
+            // Stop observing before a second SDK can write to the same login directory.
+            await Operations.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                var key = family == GameFamily.Arknights ? "Arknights" : "Endfield";
+                Detection detection;
+                lock (Active) Active.TryGetValue(key, out detection);
+                detection?.Dispose();
+            }
+            finally { Operations.Release(); }
+        }
+
         public static Detection BeginDetection(string channel)
         {
             if (!Supports(channel)) return null;

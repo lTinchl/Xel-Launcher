@@ -738,6 +738,15 @@
   <data name="App.Setting.Update" xml:space="preserve">
     <value>Update</value>
   </data>
+  <data name="App.Setting.AllowDualLaunch" xml:space="preserve">
+    <value>Allow two clients</value>
+  </data>
+  <data name="App.Setting.DualLaunchDescription" xml:space="preserve">
+    <value>The second client keeps the current account</value>
+  </data>
+  <data name="App.Game.DualLaunchDisabled" xml:space="preserve">
+    <value>Another channel is running. Close it or enable “Allow two clients” under hard link settings.</value>
+  </data>
   <data name="App.Setting.UseHardLink" xml:space="preserve">
     <value>Use hard links for server switching</value>
   </data>
