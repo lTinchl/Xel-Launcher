@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using XelLauncher.Helpers;
 using XelLauncher.Models;
@@ -769,22 +770,32 @@ namespace XelLauncher.Forms
                 Text = Localizer.GetRequiredString("App.GameSetting.ResetBackground"),
                 IconSvg = "UndoOutlined", IconRatio = .58F, IconGap = .18F,
                 Size = btnBrowse.Size, Ghost = true,
-                Visible = File.Exists(GameCoverCache.GetCustomBackgroundPath(game.IconName))
+                Visible = File.Exists(GameCoverCache.GetCustomBackgroundPath(game.IconName)) ||
+                          File.Exists(GameCoverCache.GetCustomVideoPath(game.IconName))
             };
-            changeBackground.Click += (_, _) =>
+            changeBackground.Click += async (_, _) =>
             {
                 using var dialog = new OpenFileDialog
                 {
-                    Title = changeBackground.Text, Filter = "PNG / JPEG|*.png;*.jpg;*.jpeg",
+                    Title = changeBackground.Text,
+                    Filter = "PNG / JPEG / MP4|*.png;*.jpg;*.jpeg;*.mp4|MP4|*.mp4|PNG / JPEG|*.png;*.jpg;*.jpeg",
                     RestoreDirectory = true
                 };
-                if (dialog.ShowDialog(this) != DialogResult.OK || !ChangeBackground(dialog.FileName)) return;
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                changeBackground.Enabled = resetBackground.Enabled = false;
+                bool changed;
+                try { changed = await ChangeBackgroundAsync(dialog.FileName); }
+                finally
+                {
+                    if (!IsDisposed) changeBackground.Enabled = resetBackground.Enabled = true;
+                }
+                if (!changed || IsDisposed) return;
                 resetBackground.Visible = true;
                 ReapplyResponsiveLayout();
             };
-            resetBackground.Click += (_, _) =>
+            resetBackground.Click += async (_, _) =>
             {
-                if (!ChangeBackground(null)) return;
+                if (!await ChangeBackgroundAsync(null)) return;
                 resetBackground.Visible = false;
                 ReapplyResponsiveLayout();
             };
@@ -1031,38 +1042,75 @@ namespace XelLauncher.Forms
 
         }
 
-        private bool ChangeBackground(string source)
+        private static async Task ValidateVideoAsync(string path)
+        {
+            var opened = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var probe = new System.Windows.Media.MediaPlayer { IsMuted = true };
+            probe.MediaOpened += (_, _) => opened.TrySetResult(probe.HasVideo);
+            probe.MediaFailed += (_, e) => opened.TrySetException(e.ErrorException);
+            try
+            {
+                probe.Open(new Uri(path));
+                if (!await opened.Task.WaitAsync(TimeSpan.FromSeconds(15)))
+                    throw new InvalidDataException("The MP4 contains no video track.");
+            }
+            finally { probe.Close(); }
+        }
+
+        private async Task<bool> ChangeBackgroundAsync(string source)
         {
             var path = GameCoverCache.GetCustomBackgroundPath(_game.IconName);
+            var videoPath = GameCoverCache.GetCustomVideoPath(_game.IconName);
+            bool video = string.Equals(Path.GetExtension(source), ".mp4", StringComparison.OrdinalIgnoreCase);
+            bool released = false;
             try
             {
                 if (source == null)
+                {
+                    _gamePage?.ReleaseCustomVideo();
+                    released = true;
+                    if (File.Exists(videoPath)) File.Delete(videoPath);
                     File.Delete(path);
+                }
                 else
                 {
+                    if (video) path = videoPath;
                     Directory.CreateDirectory(Path.GetDirectoryName(path));
-                    var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                    var temp = path + "." + Guid.NewGuid().ToString("N") + (video ? ".mp4" : ".tmp");
                     try
                     {
-                        using (var image = Image.FromFile(source))
+                        if (video)
                         {
+                            await Task.Run(() => File.Copy(source, temp));
+                            await ValidateVideoAsync(temp);
+                            if (IsDisposed) return false;
+                        }
+                        else
+                        {
+                            using var image = Image.FromFile(source);
                             using var bitmap = new Bitmap(image);
                             bitmap.Save(temp, System.Drawing.Imaging.ImageFormat.Png);
                         }
+                        _gamePage?.ReleaseCustomVideo();
+                        released = true;
                         File.Move(temp, path, true);
+                        if (!video && File.Exists(videoPath)) File.Delete(videoPath);
                     }
                     finally
                     {
                         File.Delete(temp);
                     }
                 }
-                _gamePage?.ReloadBackground();
+                if (video) _gamePage?.ReloadCustomVideo();
+                else _gamePage?.ReloadBackground();
                 ApplyGameAccentTheme();
                 return true;
             }
             catch (Exception ex)
             {
+                if (released) _gamePage?.ReloadCustomVideo();
                 LogHelper.LogError(ex, "ChangeBackground");
+                if (IsDisposed) return false;
                 System.Windows.Forms.MessageBox.Show(this, Localizer.GetRequiredString("App.GameSetting.BackgroundError"), Localizer.GetRequiredString("App.GameSetting.ChangeBackground"),
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return false;

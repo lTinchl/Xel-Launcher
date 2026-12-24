@@ -773,7 +773,7 @@
     <value>Restore default background</value>
   </data>
   <data name="App.GameSetting.BackgroundError" xml:space="preserve">
-    <value>Could not change the background. Check the image format and write access to the configuration folder.</value>
+    <value>Could not change the background. Check that the image or MP4 video opens correctly and that the configuration folder is writable.</value>
   </data>
   <data name="App.Setting.Personalization" xml:space="preserve">
     <value>Personalization</value>

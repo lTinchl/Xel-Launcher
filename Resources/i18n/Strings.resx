@@ -767,13 +767,13 @@
     <value>最小化到托盘</value>
   </data>
   <data name="App.GameSetting.ChangeBackground" xml:space="preserve">
-    <value>更改背景图</value>
+    <value>更改背景</value>
   </data>
   <data name="App.GameSetting.ResetBackground" xml:space="preserve">
-    <value>恢复默认背景图</value>
+    <value>恢复默认背景</value>
   </data>
   <data name="App.GameSetting.BackgroundError" xml:space="preserve">
-    <value>无法更改背景，请检查图片格式和配置目录的写入权限。</value>
+    <value>无法更改背景。请确认图片或 MP4 视频可正常打开，并检查配置目录的写入权限。</value>
   </data>
   <data name="App.Setting.Personalization" xml:space="preserve">
     <value>个性化</value>

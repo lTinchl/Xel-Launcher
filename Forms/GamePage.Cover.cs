@@ -48,7 +48,7 @@ namespace XelLauncher.Forms
                 image = GameCoverCache.TryLoadImage(path);
             }
             ApplyCoverImage(image, path);
-            SetVideoUrl(_videoUrl);
+            ReloadCustomVideo();
         }
 
         private bool HasCustomBackground =>

@@ -13,6 +13,8 @@ namespace XelLauncher.Forms;
 public partial class GamePage
 {
     private string _videoUrl;
+    private string _customVideoPath;
+    private bool _preferVideo;
     private MediaSwitch _mediaSwitch;
     private CancellationTokenSource _videoRequest;
     private Media.MediaPlayer _player;
@@ -72,19 +74,54 @@ public partial class GamePage
         {
             if (_switchAnimationActive || e.Button != MouseButtons.Left ||
                 !_mediaSwitch.Visible || !_mediaSwitch.Bounds.Contains(e.Location)) return;
-            if (e.X < _mediaSwitch.Bounds.Left + _mediaSwitch.Bounds.Width / 2) PlayVideo();
+            _preferVideo = e.X < _mediaSwitch.Bounds.Left + _mediaSwitch.Bounds.Width / 2;
+            if (_preferVideo) PlayVideo();
             else StopVideo();
         };
         _frameTimer = new() { Interval = 40 };
         _frameTimer.Tick += (_, _) => DrawVideo();
-        VisibleChanged += (_, _) =>
+        VisibleChanged += UpdateVideoPlayback;
+        _overview.Resize += UpdateVideoPlayback;
+        Disposed += (_, _) =>
         {
-            if (_player == null) return;
-            if (Visible) { _player.Play(); _frameTimer.Start(); }
-            else { _frameTimer.Stop(); _player.Pause(); }
+            _overview.Resize -= UpdateVideoPlayback;
+            StopVideo();
+            _frameTimer.Dispose();
         };
-        Disposed += (_, _) => { StopVideo(); _frameTimer.Dispose(); };
+        _customVideoPath = FindCustomVideo();
         SetVideoUrl(GameCoverCache.LoadVideoUrl(_game.IconName));
+    }
+
+    private bool CanPlayVideo => Visible && _overview.Visible &&
+        _overview.WindowState != FormWindowState.Minimized;
+
+    private void UpdateVideoPlayback(object sender, EventArgs e)
+    {
+        if (_player == null || !_player.HasVideo || Disposing || IsDisposed) return;
+        bool play = CanPlayVideo;
+        if (play == _frameTimer.Enabled) return;
+        if (play) { _player.Play(); _frameTimer.Start(); }
+        else { _frameTimer.Stop(); _player.Pause(); }
+    }
+
+    private string FindCustomVideo()
+    {
+        var path = GameCoverCache.GetCustomVideoPath(_game.IconName);
+        return System.IO.File.Exists(path) ? path : null;
+    }
+
+    internal void ReleaseCustomVideo()
+    {
+        if (_customVideoPath != null) StopVideo();
+    }
+
+    internal void ReloadCustomVideo()
+    {
+        if (IsDisposed || _mediaSwitch == null) return;
+        StopVideo();
+        _customVideoPath = FindCustomVideo();
+        _preferVideo = true;
+        SetVideoUrl(_videoUrl);
     }
 
     private void SetVideoUrl(string url)
@@ -92,21 +129,31 @@ public partial class GamePage
         if (_mediaSwitch == null) return;
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
             url = null;
-        if (url != _videoUrl || HasCustomBackground) StopVideo();
+        if (_customVideoPath == null && (url != _videoUrl || HasCustomBackground)) StopVideo();
         _videoUrl = url;
-        _mediaSwitch.Visible = url != null && !HasCustomBackground;
+        _mediaSwitch.Visible = _customVideoPath != null || (url != null && !HasCustomBackground);
         _mediaSwitch.Invalidate();
+        TryPlayPreferredVideo();
+    }
+
+    private void TryPlayPreferredVideo()
+    {
+        // The API may supply the video before or after the page finishes entering.
+        if (_preferVideo && !_switchAnimationActive && !IsDisposed && !Disposing &&
+            _mediaSwitch?.Visible == true && _videoRequest == null)
+            PlayVideo();
     }
 
     private async void PlayVideo()
     {
-        if (_videoRequest != null || _videoUrl == null) return;
+        if (_videoRequest != null || (_customVideoPath == null && _videoUrl == null)) return;
         var request = _videoRequest = CancellationTokenSource.CreateLinkedTokenSource(_coverCts.Token);
         _mediaSwitch.Cursor = Cursors.AppStarting;
         _mediaSwitch.UpdateCursor();
         try
         {
-            var path = await GameCoverCache.DownloadVideoAsync(_game.IconName, _videoUrl, request.Token);
+            var path = _customVideoPath ??
+                await GameCoverCache.DownloadVideoAsync(_game.IconName, _videoUrl, request.Token);
             if (request != _videoRequest || request.IsCancellationRequested || IsDisposed) return;
             var player = _player = new Media.MediaPlayer { IsMuted = true };
             player.MediaFailed += (_, e) =>
@@ -115,16 +162,16 @@ public partial class GamePage
             };
             player.MediaEnded += (_, _) =>
             {
-                if (player != _player || !Visible) return;
+                if (player != _player) return;
                 player.Position = TimeSpan.Zero;
-                player.Play();
+                if (CanPlayVideo) player.Play();
             };
             player.MediaOpened += (_, _) =>
             {
                 if (player != _player) return;
                 if (!player.HasVideo) { VideoFailed(new InvalidOperationException("No video track")); return; }
                 _mediaSwitch.Cursor = Cursors.Hand;
-                if (Visible) { player.Play(); _frameTimer.Start(); }
+                UpdateVideoPlayback(player, EventArgs.Empty);
             };
             player.Open(new Uri(path));
         }
@@ -199,7 +246,7 @@ public partial class GamePage
     {
         var player = _player;
         int w = _coverPictureBox.Width, h = _coverPictureBox.Height;
-        if (player == null || w <= 0 || h <= 0 || !player.HasVideo || FindForm()?.WindowState == FormWindowState.Minimized) return;
+        if (player == null || w <= 0 || h <= 0 || !player.HasVideo || !CanPlayVideo) return;
         try
         {
             if (player.NaturalVideoWidth <= 0 || player.NaturalVideoHeight <= 0 ||

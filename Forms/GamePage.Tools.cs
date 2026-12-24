@@ -590,6 +590,7 @@ namespace XelLauncher.Forms
         public void PrepareSwitchInStart()
         {
             if (IsDisposed) return;
+            _preferVideo = true;
             _switchAnimationVersion++;
 
             CaptureSwitchAnimationHome();
@@ -622,6 +623,7 @@ namespace XelLauncher.Forms
                 _switchAnimationActive = false;
                 _switchAnimationProgress = 0F;
                 PositionGameDataPanel();
+                TryPlayPreferredVideo();
                 if (_gameInfoBadge != null && !_gameInfoBadge.IsDisposed)
                     _gameInfoBadge.SetTransitionProgress(0F);
                 return;
@@ -640,6 +642,7 @@ namespace XelLauncher.Forms
             if (!_coverFadeActive)
                 _coverPictureBox?.FinishFade();
             ApplySwitchAnimationOffset(_switchAnimationProgress);
+            TryPlayPreferredVideo();
         }
 
         public Image CloneCoverImageForTransition()

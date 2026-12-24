@@ -64,6 +64,9 @@ namespace XelLauncher.Helpers
         public static string GetCustomBackgroundPath(string iconName) =>
             Path.Combine(ConfigHelper.ConfigDir, "CustomBackgrounds", SanitizeFileName(iconName) + ".png");
 
+        public static string GetCustomVideoPath(string iconName) =>
+            Path.ChangeExtension(GetCustomBackgroundPath(iconName), ".mp4");
+
         public static System.Drawing.Image LoadPreferredCover(string iconName, out string imagePath)
         {
             imagePath = GetCustomBackgroundPath(iconName);
