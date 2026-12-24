@@ -1220,6 +1220,9 @@ namespace XelLauncher.Forms
                     try
                     {
                         var launchPath = path;
+                        var dualLaunch = useLinkedRuntime && LinkedRuntimeService.IsDualLaunch(
+                            sharedRootResolution, cfg.AllowDualLaunch,
+                            directory => IsGameClientRunningAt(directory, isEndfield));
                         if (useLinkedRuntime)
                         {
                             var targetIsBase = sharedRootResolution.Base != null &&
@@ -1257,7 +1260,7 @@ namespace XelLauncher.Forms
                                     launchPath = runtime.RuntimePath;
                                 }
                                 catch (Exception runtimeError) when (
-                                    runtimeError is not (InvalidDataException or IOException or
+                                    !dualLaunch && runtimeError is not (InvalidDataException or IOException or
                                         UnauthorizedAccessException or System.Text.Json.JsonException or
                                         OperationCanceledException) && !LinkedRuntimeService.FullVerification)
                                 {
@@ -1303,7 +1306,7 @@ namespace XelLauncher.Forms
                                 operationAlreadyCoordinated:
                                     callbackOperationLease != null);
                         }
-                        bool accountSwitchEnabled = Account.Supports(_game.IconName) &&
+                        bool accountSwitchEnabled = !dualLaunch && Account.Supports(_game.IconName) &&
                             (ConfigHelper.Load().Games.Find(g => g.IconName == _game.IconName)?.AccountSwitchEnabled == true);
                         if (accountSwitchEnabled && accountSelect.SelectedValue is string selectedAccountId &&
                             !string.IsNullOrEmpty(selectedAccountId))
@@ -1323,7 +1326,12 @@ namespace XelLauncher.Forms
                             await Task.Delay(stepMs);
                         }
 
-                        if (accountSwitchEnabled)
+                        if (dualLaunch)
+                        {
+                            await Account.StopDetectionForDualLaunchAsync(sharedRootResolution.Target.Family);
+                            LogHelper.Log($"Dual launch: {sharedRootResolution.Target.Channel} | Account switching and detection skipped");
+                        }
+                        else if (accountSwitchEnabled)
                             accountDetection = Account.BeginDetection(_game.IconName);
                         Process gameProc = await GameLauncher.StartArknightsAsync(launchPath, _game.IconName);
 

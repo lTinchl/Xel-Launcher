@@ -185,8 +185,12 @@ public sealed class LinkedRuntimeRepairTests : IDisposable
         Assert.False(await MatchesContentAsync(path, 1, Hash(1), null, false, default));
     }
 
-    [Fact]
-    public async Task HealthCheckRejectsModifiedFileEvenWhenItIsStillLinked()
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task HealthCheckRejectsModifiedFileEvenWhenItIsStillLinked(
+        bool removeLink, bool corruptSource)
     {
         var channel = GameChannelCatalog.Get("BiliArknights");
         var runtime = Path.Combine(root, "channel");
@@ -210,6 +214,7 @@ public sealed class LinkedRuntimeRepairTests : IDisposable
             marker.Files.Add(new RuntimeFileRecord
             {
                 RelativePath = path, Size = 1, Md5 = Hash(1),
+                SourceSize = 1, SourceMd5 = Hash(1),
                 StorageKind = path == relative
                     ? LinkedRuntimeStorageKind.HardLink : LinkedRuntimeStorageKind.Independent
             });
@@ -219,6 +224,32 @@ public sealed class LinkedRuntimeRepairTests : IDisposable
         Assert.Equal(LinkedRuntimeHealth.Healthy,
             await InspectHealthAsync(runtime, source, marker, null, default));
         Assert.All(marker.Files, record => Assert.True(record.ContentVerified));
+        if (removeLink)
+        {
+            var link = Path.Combine(runtime, relative);
+            File.Delete(link);
+            if (corruptSource)
+                File.WriteAllBytes(Path.Combine(source, relative), new byte[] { 3 });
+            Assert.Equal(LinkedRuntimeHealth.Invalid,
+                await InspectHealthAsync(runtime, source, marker, null, default));
+            Assert.False(File.Exists(link));
+            var repair = new ReconcileCounters();
+            var result = await InspectHealthAsync(runtime, source, marker, null, default, repair);
+            if (corruptSource)
+            {
+                Assert.Equal(LinkedRuntimeHealth.Invalid, result);
+                Assert.Contains(relative, repair.FailureReason);
+                Assert.False(File.Exists(link));
+                return;
+            }
+            Assert.Equal(LinkedRuntimeHealth.Healthy, result);
+            Assert.Equal(1, repair.RestoredLinks);
+            Assert.True(WindowsHardLink.AreSameFile(Path.Combine(source, relative), link));
+            var repeat = new ReconcileCounters();
+            Assert.Equal(LinkedRuntimeHealth.Healthy,
+                await InspectHealthAsync(runtime, source, marker, null, default, repeat));
+            Assert.Equal(0, repeat.RestoredLinks);
+        }
         File.WriteAllBytes(Path.Combine(source, relative), new byte[] { 2 });
         File.SetLastWriteTimeUtc(Path.Combine(source, relative), DateTime.UtcNow.AddDays(-1));
         Assert.Equal(LinkedRuntimeHealth.Invalid,

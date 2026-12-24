@@ -274,23 +274,36 @@ namespace XelLauncher.Helpers
                     var health = await InspectHealthAsync(
                             runtimePath, resolution.RootPath, marker,
                             onProgress,
-                            cancellationToken)
+                            cancellationToken, auxiliaryCounters)
                         .ConfigureAwait(false);
+                    if (auxiliaryCounters.RestoredLinks > 0)
+                    {
+                        marker.UpdatedAtUtc = DateTimeOffset.UtcNow;
+                        LogHelper.Log($"Linked Runtime local repair: {runtimePath} | RestoredLinks={auxiliaryCounters.RestoredLinks}");
+                    }
                     if (health != LinkedRuntimeHealth.Invalid)
                     {
                         WriteMarkerAtomic(runtimePath, marker);
                         var fastResult = CreateResult(
                             runtimePath, health, marker,
                             skippedFileCount: marker.Files.Count(file =>
-                                !file.IsAuxiliary) +
+                                !file.IsAuxiliary) - auxiliaryCounters.RestoredLinks +
                                 auxiliaryCounters.AuxiliarySkipped,
-                            reconciled: auxiliaryReconciled);
+                            reconciled: auxiliaryReconciled || auxiliaryCounters.RestoredLinks > 0);
                         PersistRuntimeMetadata(
                             resolution, marker, fastResult, payloadState,
                             isStale: false);
                         LogRuntimeResult(resolution, fastResult, "reused");
                         return fastResult;
                     }
+                    LogHelper.Log($"Linked Runtime verification failed: {runtimePath} | {auxiliaryCounters.FailureReason}");
+                }
+                else
+                {
+                    LogHelper.Log($"Linked Runtime manifest refresh: {runtimePath} | " +
+                        $"IdentityMatches={MarkerMatchesIdentity(marker, resolution)} | Stale={metadata?.IsStale} | " +
+                        $"BaseVersion={marker?.BaseVersion} -> {localBaseVersion} | " +
+                        $"PayloadMatches={string.Equals(marker?.PayloadManifestSha256, payloadState?.ManifestSha256, StringComparison.OrdinalIgnoreCase)}");
                 }
 
                 onProgress?.Invoke("正在获取渠道文件清单...");
@@ -392,6 +405,7 @@ namespace XelLauncher.Helpers
                     $"TargetChannel={resolution.Target.Channel} | " +
                     $"CompatibilityGroup={resolution.Target.ClientCompatibilityGroup} | " +
                     $"Changed={counters.Changed} | Removed={counters.Removed} | " +
+                    $"MissingLinks={counters.MissingLinks} | ReplacedLinks={counters.ReplacedLinks} | " +
                     $"Skipped={counters.Skipped} | " +
                     $"SourceFallbackDownloads=" +
                     $"{counters.SourceFallbackDownloads} | " +
@@ -888,8 +902,8 @@ namespace XelLauncher.Helpers
                     var sourceFile = SafeCombine(
                         resolution.RootPath, planned.BaseFile.RelativePath);
                     ValidateSourceFile(sourceFile, planned.BaseFile);
-                    if (File.Exists(runtimeFile) &&
-                        IsSameFile(sourceFile, runtimeFile))
+                    var exists = File.Exists(runtimeFile);
+                    if (exists && IsSameFile(sourceFile, runtimeFile))
                     {
                         counters.Skipped++;
                     }
@@ -898,6 +912,8 @@ namespace XelLauncher.Helpers
                         Directory.CreateDirectory(Path.GetDirectoryName(runtimeFile)!);
                         ReplaceHardLinkAtomic(runtimeFile, sourceFile,
                             preserveExisting: oldRecord == null);
+                        if (exists) counters.ReplacedLinks++;
+                        else counters.MissingLinks++;
                         counters.Changed++;
                     }
                 }
@@ -1037,6 +1053,32 @@ namespace XelLauncher.Helpers
                 cancellationToken).ConfigureAwait(false);
         }
 
+        internal static bool IsDualLaunch(SharedRootResolution resolution,
+            bool allowDualLaunch, Func<string, bool> isRunning)
+        {
+            if (resolution.Base == null || resolution.Target == null ||
+                resolution.Mode != SharedRootMode.Shared) return false;
+
+            var running = 0;
+            foreach (var channel in resolution.ConfiguredChannels.Append(resolution.Base)
+                         .Append(resolution.Target).DistinctBy(c => c.Channel, StringComparer.OrdinalIgnoreCase))
+            {
+                var directory = string.Equals(channel.Channel, resolution.Base.Channel,
+                    StringComparison.OrdinalIgnoreCase) ? resolution.RootPath :
+                    GetRuntimePath(resolution.GameId, resolution.RootPath, channel.Channel);
+                if (!isRunning(directory)) continue;
+                if (string.Equals(channel.Channel, resolution.Target.Channel,
+                        StringComparison.OrdinalIgnoreCase) || ++running > 1)
+                    throw new InvalidOperationException(
+                        Localizer.GetRequiredString("App.Game.CloseClientBeforeSwitch"));
+            }
+            if (running == 0) return false;
+            if (!allowDualLaunch)
+                throw new InvalidOperationException(
+                    Localizer.GetRequiredString("App.Game.DualLaunchDisabled"));
+            return true;
+        }
+
         internal static async Task IsolateChannelResourcesAsync(SharedRootResolution resolution)
         {
             var channels = resolution.ConfiguredChannels.Select(channel => channel.Channel)
@@ -1047,8 +1089,12 @@ namespace XelLauncher.Helpers
                 if (GameChannelCatalog.GetByGameAndChannel(resolution.GameId, channel) == null)
                     continue;
                 var path = GetRuntimePath(resolution.GameId, resolution.RootPath, channel);
-                await IsolatePersistentFilesAsync(path, false, CancellationToken.None)
+                var running = GameLauncher.IsGameRunningFromDirectory(path, isEndfield: false);
+                var links = await IsolatePersistentFilesAsync(path, running, CancellationToken.None)
                     .ConfigureAwait(false);
+                if (running && links > 0)
+                    throw new InvalidOperationException(
+                        Localizer.GetRequiredString("App.Game.CloseClientBeforeSwitch"));
             }
         }
 
@@ -1363,8 +1409,15 @@ namespace XelLauncher.Helpers
             string sharedRootPath,
             RuntimeMarker marker,
             Action<string> onProgress,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            ReconcileCounters repair = null)
         {
+            LinkedRuntimeHealth Invalid(string reason)
+            {
+                if (repair != null) repair.FailureReason = reason;
+                return LinkedRuntimeHealth.Invalid;
+            }
+
             var gameFilesPath = Path.Combine(runtimePath, "game_files");
             if (marker == null || !Directory.Exists(runtimePath) ||
                 !File.Exists(gameFilesPath) ||
@@ -1374,7 +1427,7 @@ namespace XelLauncher.Helpers
                         cancellationToken)
                     .ConfigureAwait(false))
             {
-                return LinkedRuntimeHealth.Invalid;
+                return Invalid("Missing runtime or invalid game_files");
             }
 
             var definition = GameChannelCatalog.GetByGameAndChannel(
@@ -1385,7 +1438,7 @@ namespace XelLauncher.Helpers
             if (definition == null ||
                 !File.Exists(Path.Combine(runtimePath, executableName)))
             {
-                return LinkedRuntimeHealth.Invalid;
+                return Invalid($"Missing channel or executable: {executableName}");
             }
 
             var requiredContentPaths = new HashSet<string>(
@@ -1400,7 +1453,7 @@ namespace XelLauncher.Helpers
                     NormalizeRelativePath(file.RelativePath)),
                 StringComparer.OrdinalIgnoreCase);
             if (requiredContentPaths.Any(path => !recordedPaths.Contains(path)))
-                return LinkedRuntimeHealth.Invalid;
+                return Invalid("Incomplete required file list");
 
             var degraded = false;
             const string progressKey = "App.LinkedRuntime.Progress.Verifying";
@@ -1414,21 +1467,38 @@ namespace XelLauncher.Helpers
                 cancellationToken.ThrowIfCancellationRequested();
                 var record = marker.Files[index];
                 var runtimeFile = SafeCombine(runtimePath, record.RelativePath);
-                if (!File.Exists(runtimeFile) ||
-                    new FileInfo(runtimeFile).Length != record.Size)
-                {
-                    return LinkedRuntimeHealth.Invalid;
-                }
-
                 if (record.StorageKind == LinkedRuntimeStorageKind.HardLink &&
                     !IsSafeSharedPath(definition, record.RelativePath))
-                    return LinkedRuntimeHealth.Invalid;
-                if (!await MatchesContentAsync(runtimeFile, record.Size, record.Md5,
+                    return Invalid($"Unsafe link: {record.RelativePath}");
+
+                // Only the launch path with a current marker may restore a missing
+                // immutable link. Preview and post-build verification stay read-only.
+                if (!File.Exists(runtimeFile))
+                {
+                    if (repair == null || record.StorageKind != LinkedRuntimeStorageKind.HardLink ||
+                        record.IsAuxiliary || record.SourceSize != record.Size ||
+                        !string.Equals(record.SourceMd5, record.Md5, StringComparison.OrdinalIgnoreCase) ||
+                        NormalizeInternalResourceName(record.RelativePath) != NormalizeRelativePath(record.RelativePath))
+                        return Invalid($"Missing file: {record.RelativePath}");
+
+                    var source = SafeCombine(sharedRootPath, record.RelativePath);
+                    RejectReparsePoints(source);
+                    RejectReparsePoints(runtimeFile);
+                    if (!await MatchesContentAsync(source, record.Size, record.Md5,
+                            null, true, cancellationToken).ConfigureAwait(false))
+                        return Invalid($"Missing link and invalid source: {record.RelativePath}");
+                    cancellationToken.ThrowIfCancellationRequested();
+                    Directory.CreateDirectory(Path.GetDirectoryName(runtimeFile)!);
+                    if (!WindowsHardLink.TryCreate(runtimeFile, source, out var error))
+                        throw new IOException($"无法补建硬链接：{runtimeFile}", new Win32Exception(error));
+                    repair.RestoredLinks++;
+                }
+                else if (!await MatchesContentAsync(runtimeFile, record.Size, record.Md5,
                         record, FullVerification && !record.IsAuxiliary, cancellationToken)
                         .ConfigureAwait(false))
                 {
                     record.ContentVerified = false;
-                    return LinkedRuntimeHealth.Invalid;
+                    return Invalid($"Size or MD5 mismatch: {record.RelativePath}");
                 }
                 record.LastWriteTimeUtcTicks = File.GetLastWriteTimeUtc(runtimeFile).Ticks;
                 record.ContentVerified = true;
@@ -2121,6 +2191,10 @@ namespace XelLauncher.Helpers
 
         internal sealed class ReconcileCounters
         {
+            public int RestoredLinks { get; set; }
+            public int MissingLinks { get; set; }
+            public int ReplacedLinks { get; set; }
+            public string FailureReason { get; set; }
             public int Changed { get; set; }
             public int Removed { get; set; }
             public int Skipped { get; set; }

@@ -5,6 +5,35 @@ namespace XelLauncher.Tests;
 
 public sealed class LinkedRuntimePlanTests
 {
+    [Theory]
+    [InlineData("Arknights", "BiliArknights", true)]
+    [InlineData("Arknights", "BiliArknights", false)]
+    [InlineData("BiliArknights", "Arknights", true)]
+    [InlineData("BiliArknights", "Arknights", false)]
+    public void DualLaunch_OnlyAllowsAnotherChannelWhenEnabled(
+        string baseIcon, string linkedIcon, bool startBase)
+    {
+        var primary = GameChannelCatalog.Get(baseIcon);
+        var linked = GameChannelCatalog.Get(linkedIcon);
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var runtime = LinkedRuntimeService.GetRuntimePath(primary.GameId, root, linked.Channel);
+        var resolution = new SharedRootResolution
+        {
+            GameId = primary.GameId, Mode = SharedRootMode.Shared, RootPath = root,
+            Base = primary, Target = startBase ? primary : linked,
+            ConfiguredChannels = new[] { primary, linked }
+        };
+        bool OtherRunning(string path) => path == (startBase ? runtime : root);
+        Assert.False(LinkedRuntimeService.IsDualLaunch(resolution, true, _ => false));
+        Assert.False(LinkedRuntimeService.IsDualLaunch(resolution, false, _ => false));
+        Assert.True(LinkedRuntimeService.IsDualLaunch(resolution, true, OtherRunning));
+        var disabled = Assert.Throws<InvalidOperationException>(() =>
+            LinkedRuntimeService.IsDualLaunch(resolution, false, OtherRunning));
+        Assert.DoesNotContain("Missing localization", disabled.Message);
+        Assert.Throws<InvalidOperationException>(() =>
+            LinkedRuntimeService.IsDualLaunch(resolution, true, path => !OtherRunning(path)));
+    }
+
     [Fact]
     public void ArknightsPlan_LinksOnlyImmutableCommonData()
     {

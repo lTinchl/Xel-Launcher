@@ -738,6 +738,15 @@
   <data name="App.Setting.Update" xml:space="preserve">
     <value>软件更新</value>
   </data>
+  <data name="App.Setting.AllowDualLaunch" xml:space="preserve">
+    <value>允许双开游戏</value>
+  </data>
+  <data name="App.Setting.DualLaunchDescription" xml:space="preserve">
+    <value>第二个客户端不切换账号</value>
+  </data>
+  <data name="App.Game.DualLaunchDisabled" xml:space="preserve">
+    <value>其他渠道正在运行，请先关闭游戏或在硬链接设置下开启“允许双开游戏”。</value>
+  </data>
   <data name="App.Setting.UseHardLink" xml:space="preserve">
     <value>使用硬链接切服</value>
   </data>

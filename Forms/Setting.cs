@@ -110,11 +110,34 @@ namespace XelLauncher
 
         public bool Animation, ShadowEnabled, ShowInWindow, ScrollBarHide, TextRenderingHighQuality, MinimizeToTray, StartWithWindows, CloseAfterLaunch, HideToTrayOnLaunch, UseHardLink, CheckGameUpdates, ArchiveLauncherImages, HideToolSidebar;
         public string UpdateDownloadSource = UpdateHelper.DownloadSourceGitHub;
+        private readonly Panel _dualLaunchText = new() { Dock = DockStyle.Fill };
+        private readonly AntdUI.Label _dualLaunchLabel = new()
+        {
+            Name = "labelAllowDualLaunch", Dock = DockStyle.Top,
+            TextAlign = ContentAlignment.MiddleLeft,
+            LocalizationText = "App.Setting.AllowDualLaunch"
+        };
+        private readonly AntdUI.Label _dualLaunchDescription = new()
+        {
+            Name = "labelDualLaunchDescription", Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.MiddleLeft,
+            LocalizationText = "App.Setting.DualLaunchDescription"
+        };
+        private readonly AntdUI.Switch _dualLaunchSwitch = new()
+        {
+            Name = "switchAllowDualLaunch", Anchor = AnchorStyles.None
+        };
+        public bool AllowDualLaunch => _dualLaunchSwitch.Checked;
 
         public Setting(AntdUI.BaseForm _form)
         {
             form = _form;
             InitializeComponent();
+            _dualLaunchText.Controls.Add(_dualLaunchDescription);
+            _dualLaunchText.Controls.Add(_dualLaunchLabel);
+            tableSoftware.Controls.Add(_dualLaunchText, 0, 10);
+            tableSoftware.Controls.Add(_dualLaunchSwitch, 1, 10);
+            _dualLaunchText.Paint += PaintDualLaunchConnector;
             AddArchiveLauncherImagesOption();
             AddGameDataOption();
             Size = DSize(600, 560);
@@ -153,6 +176,8 @@ namespace XelLauncher
             switch8.Checked = CloseAfterLaunch = cfg.CloseAfterLaunch;
             switch9.Checked = HideToTrayOnLaunch = cfg.HideToTrayOnLaunch;
             switch11.Checked = UseHardLink = cfg.UseHardLink;
+            _dualLaunchSwitch.Checked = cfg.AllowDualLaunch;
+            UpdateDualLaunchVisibility();
             switch12.Checked = HideToolSidebar = cfg.HideToolSidebar;
             _showGameDataSwitch.Checked = ShowGameData = cfg.ShowGameData;
             CheckGameUpdates = cfg.CheckGameUpdates;
@@ -169,13 +194,33 @@ namespace XelLauncher
             switch7.CheckedChanged += (s, e) => { StartWithWindows = e.Value; };
             switch8.CheckedChanged += (s, e) => { CloseAfterLaunch = e.Value; };
             switch9.CheckedChanged += (s, e) => { HideToTrayOnLaunch = e.Value; };
-            switch11.CheckedChanged += (s, e) => { UseHardLink = e.Value; };
+            switch11.CheckedChanged += (s, e) =>
+            {
+                UseHardLink = e.Value;
+                UpdateDualLaunchVisibility();
+            };
             _showGameDataSwitch.CheckedChanged += (s, e) => { ShowGameData = e.Value; };
             switch12.CheckedChanged += (s, e) => { HideToolSidebar = e.Value; };
             _archiveLauncherImagesSwitch.CheckedChanged += (s, e) => { ArchiveLauncherImages = e.Value; };
 
             BindUpdatePanel();
             Load += (s, e) => LoadUpdateFromCache();
+        }
+
+        private void UpdateDualLaunchVisibility()
+        {
+            _dualLaunchText.Enabled = _dualLaunchSwitch.Enabled = UseHardLink;
+            var dark = AntdUI.Config.IsDark;
+            _dualLaunchSwitch.Fill = UseHardLink ? null :
+                (dark ? Color.FromArgb(82, 87, 94) : Color.FromArgb(190, 194, 200));
+            _dualLaunchSwitch.ForeColor = UseHardLink ? null :
+                (dark ? Color.FromArgb(136, 141, 148) : Color.FromArgb(235, 237, 240));
+            var muted = dark ? Color.FromArgb(119, 126, 136) : Color.FromArgb(155, 160, 168);
+            _dualLaunchLabel.ForeColor = UseHardLink ? label11.ForeColor : muted;
+            _dualLaunchDescription.ForeColor = UseHardLink
+                ? (dark ? AppTheme.DarkForegroundSecondary : Color.FromArgb(112, 118, 128))
+                : muted;
+            _dualLaunchSwitch.Invalidate();
         }
 
         private void AddGameDataOption()
@@ -335,6 +380,13 @@ namespace XelLauncher
                     label.TextAlign = ContentAlignment.MiddleLeft;
                 }
             }
+
+            _dualLaunchText.BackColor = cardBack;
+            _dualLaunchLabel.Font = label11.Font;
+            _dualLaunchLabel.ForeColor = normalText;
+            _dualLaunchDescription.Font = new Font(label11.Font.FontFamily,
+                label11.Font.SizeInPoints - 2F * 72F / 96F, FontStyle.Regular, GraphicsUnit.Point);
+            _dualLaunchDescription.ForeColor = subtleText;
 
             panelLog.Padding = Padding.Empty;
             _logCard = WrapTextBox(panelLog, txtLog, cardBack, border);
@@ -1202,6 +1254,8 @@ namespace XelLauncher
             label8.Text = L("App.Setting.CloseAfterLaunch");
             label9.Text = L("App.Setting.HideToTrayOnLaunch");
             label11.Text = L("App.Setting.UseHardLink");
+            _dualLaunchLabel.Text = L("App.Setting.AllowDualLaunch");
+            _dualLaunchDescription.Text = L("App.Setting.DualLaunchDescription");
 
             label12.Text = L("App.Setting.HideToolSidebar");
 
@@ -1210,6 +1264,12 @@ namespace XelLauncher
                 _archiveLauncherImagesLabel.Text = L("App.Setting.ArchiveLauncherImages");
             }
             LayoutSoftwareRows();
+        }
+
+        private void PaintDualLaunchConnector(object sender, PaintEventArgs e)
+        {
+            using var brush = new SolidBrush(AntdUI.Config.IsDark ? AppTheme.DarkBorder : AppTheme.LightBorder);
+            e.Graphics.FillRectangle(brush, D(2), 0, D(2), _dualLaunchText.ClientSize.Height);
         }
 
         private void LayoutSoftwareRows()
@@ -1234,10 +1294,18 @@ namespace XelLauncher
                 tableSoftware.RowStyles[i].SizeType = SizeType.Absolute;
                 tableSoftware.RowStyles[i].Height = rowHeight;
             }
-            // Row 9 belonged to the removed browser preference.
-            tableSoftware.RowStyles[9].Height = 0F;
-            var visibleRows = Math.Max(0, maxVisibleRow - firstVisibleRow + 1 - (maxVisibleRow >= 9 ? 1 : 0));
-            tableSoftware.Height = visibleRows * rowHeight;
+            tableSoftware.RowStyles[9].Height = Math.Max(fontHeight * 2,
+                switchHeight + switch11.Margin.Vertical);
+            _dualLaunchText.Margin = new Padding(label11.Margin.Left, D(3), label11.Margin.Right, D(3));
+            _dualLaunchText.Padding = new Padding(D(2) + D(2) + D(14), 0, 0, 0);
+            _dualLaunchLabel.Height = _dualLaunchLabel.Font.Height;
+            tableSoftware.RowStyles[10].Height = _dualLaunchLabel.Height +
+                _dualLaunchDescription.Font.Height + _dualLaunchText.Margin.Vertical;
+            var height = 0;
+            for (int i = firstVisibleRow; i <= maxVisibleRow; i++)
+                height += (int)tableSoftware.RowStyles[i].Height;
+            tableSoftware.Height = height;
+            _dualLaunchText.Invalidate();
             _softwareCard.Height = tableSoftware.Height + _softwareCard.Padding.Top + _softwareCard.Padding.Bottom;
 
             foreach (Control control in tableSoftware.Controls)

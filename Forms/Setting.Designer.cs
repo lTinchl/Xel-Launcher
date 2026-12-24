@@ -314,8 +314,8 @@ namespace XelLauncher
             tableSoftware.Controls.Add(switch8, 1, 7);
             tableSoftware.Controls.Add(label9, 0, 8);
             tableSoftware.Controls.Add(switch9, 1, 8);
-            tableSoftware.Controls.Add(label11, 0, 10);
-            tableSoftware.Controls.Add(switch11, 1, 10);
+            tableSoftware.Controls.Add(label11, 0, 9);
+            tableSoftware.Controls.Add(switch11, 1, 9);
             tableSoftware.Controls.Add(label12, 0, 11);
             tableSoftware.Controls.Add(switch12, 1, 11);
             tableSoftware.Dock = System.Windows.Forms.DockStyle.Top;
