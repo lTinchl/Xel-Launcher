@@ -40,6 +40,7 @@ namespace XelLauncher
             };
 
             PluginDnsResolver.Configure();
+            PluginLoggerBridge.Initialize();
 
             if (args.Any(arg => string.Equals(arg, "--skyland-auto-sign", StringComparison.OrdinalIgnoreCase)))
             {
