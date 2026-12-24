@@ -55,6 +55,18 @@ namespace XelLauncher.Forms
             };
 
             // ── 安装路径输入框 ──
+            var uninstall = new AntdUI.Button
+            {
+                Text = Localizer.GetRequiredString("App.GameSetting.Uninstall"),
+                IconSvg = "DeleteOutlined",
+                IconRatio = .72F,
+                Ghost = true,
+                ForeColor = Color.Gray,
+                Font = lblPathSection.Font,
+                Enabled = !string.IsNullOrWhiteSpace(currentPath)
+            };
+            uninstall.Click += async (_, _) => await UninstallAsync(uninstall);
+
             _inputPath = new AntdUI.Input
             {
                 Text = currentPath,
@@ -65,6 +77,7 @@ namespace XelLauncher.Forms
             };
             _inputPath.TextChanged += (s, e) =>
             {
+                uninstall.Enabled = !string.IsNullOrWhiteSpace(_inputPath.Text);
                 if (!_suppressPathAutoSave)
                     AutoSave(_inputPath.Text.Trim());
             };
@@ -740,6 +753,7 @@ namespace XelLauncher.Forms
             Controls.Add(swExtra);
             Controls.Add(btnManage);
             Controls.Add(lblPathSection);
+            Controls.Add(uninstall);
             Controls.Add(_inputPath);
             Controls.Add(btnBrowse);
             Controls.Add(btnOpenDir);
@@ -847,7 +861,9 @@ namespace XelLauncher.Forms
 
                 lblPathSection.Left = margin;
                 lblPathSection.Top = gapMedium;
-                lblPathSection.Width = contentWidth;
+                int uninstallWidth = TextRenderer.MeasureText(uninstall.Text, uninstall.Font).Width + gapSmall * 4;
+                uninstall.SetBounds(contentRight - uninstallWidth, gapMedium, uninstallWidth, lblPathSection.Height);
+                lblPathSection.Width = contentWidth - uninstallWidth;
                 _inputPath.Left = margin;
                 _inputPath.Top = lblPathSection.Bottom + gapSmall;
                 _inputPath.Width = contentWidth;
@@ -869,6 +885,7 @@ namespace XelLauncher.Forms
                 foreach (Control control in contentPanel.Controls)
                 {
                     if (control == lblPathSection ||
+                        control == uninstall ||
                         control == _inputPath ||
                         control == btnBrowse ||
                         control == btnOpenDir ||
@@ -1323,6 +1340,76 @@ namespace XelLauncher.Forms
             if (!string.IsNullOrWhiteSpace(progress.CurrentFile))
                 text += Environment.NewLine + progress.CurrentFile;
             return text;
+        }
+
+        private async System.Threading.Tasks.Task UninstallAsync(AntdUI.Button button)
+        {
+            try
+            {
+                var plan = new GameUninstaller(_game.IconName, _inputPath.Text.Trim());
+                var title = Localizer.GetRequiredString("App.GameSetting.Uninstall");
+                var prompt = string.Format(Localizer.GetRequiredString("App.GameSetting.UninstallPrompt"),
+                    plan.Channels);
+                var dialogFont = Font;
+                using var panel = new System.Windows.Forms.Panel
+                {
+                    Width = 400, BackColor = Color.Transparent, Font = dialogFont
+                };
+                var warning = new AntdUI.Label
+                {
+                    Text = prompt, Font = dialogFont, TextMultiLine = true,
+                    TextAlign = ContentAlignment.MiddleLeft, Width = panel.Width,
+                    Height = TextRenderer.MeasureText(prompt, dialogFont, new Size(panel.Width, int.MaxValue),
+                        TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height + 6
+                };
+                panel.Controls.Add(warning);
+                panel.Height = warning.Bottom + 4;
+                var cleanLinks = new AntdUI.Checkbox
+                {
+                    Text = Localizer.GetRequiredString("App.GameSetting.CleanLinks"),
+                    Font = dialogFont, Top = panel.Height, Width = panel.Width, Height = 32,
+                    ForeColor = AntdUI.Config.IsDark ? Color.FromArgb(190, 190, 190) : Color.FromArgb(80, 80, 80)
+                };
+                panel.Controls.Add(cleanLinks);
+                cleanLinks.Visible = plan.Runtimes.Length > 0;
+                if (plan.Runtimes.Length > 0)
+                    panel.Height = cleanLinks.Bottom;
+                if (AntdUI.Modal.open(new AntdUI.Modal.Config(_overview, title, panel)
+                    {
+                        Font = dialogFont,
+                        OkText = title, CancelText = Localizer.GetRequiredString("Cancel"), Width = 480
+                    }) != DialogResult.OK) return;
+
+                try
+                {
+                    Enabled = false;
+                    button.Loading = true;
+                    await plan.ExecuteAsync(cleanLinks.Checked);
+                }
+                finally
+                {
+                    if (!IsDisposed)
+                    {
+                        button.Loading = false;
+                        Enabled = true;
+                    }
+                }
+
+                _game.RootPath = _game.LocalVersion = "";
+                _game.IndependentChannelClient = false;
+                if (!IsDisposed)
+                {
+                    _suppressPathAutoSave = true;
+                    try { _inputPath.Text = ""; }
+                    finally { _suppressPathAutoSave = false; }
+                }
+                _onPathChanged?.Invoke();
+                AntdUI.Message.success(_overview, Localizer.GetRequiredString("App.GameSetting.Uninstalled"));
+            }
+            catch (Exception ex)
+            {
+                AntdUI.Message.error(_overview, ex.Message);
+            }
         }
 
         private void AutoSave(string path)

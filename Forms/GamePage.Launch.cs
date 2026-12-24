@@ -811,7 +811,7 @@ namespace XelLauncher.Forms
                     await LinkedRuntimeService.PrepareSharedRootForMutationAsync(
                         effectiveIconName,
                         path,
-                        SharedRootMutationKind.Repair);
+                        SharedRootMutationKind.Repair, GameRepairManager.GetToken(path));
                     using var service = new EndfieldService(effectiveIconName);
                     LogHelper.Log(
                         $"Game repair started: requested={_game.IconName} | " +
@@ -832,7 +832,7 @@ namespace XelLauncher.Forms
                         lastTick = now;
                         config.Text = label;
                         config.Refresh();
-                    });
+                    }, GameRepairManager.GetToken(path));
 
                     SharedRootManager.RecordBaseChannel(
                         effectiveIconName,

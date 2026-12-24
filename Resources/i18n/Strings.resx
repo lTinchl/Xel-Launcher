@@ -603,6 +603,27 @@
   <data name="App.GameSetting.EndfieldWebsite" xml:space="preserve">
     <value>Endfield 官网</value>
   </data>
+  <data name="App.GameSetting.Uninstall" xml:space="preserve">
+    <value>卸载游戏</value>
+  </data>
+  <data name="App.GameSetting.UninstallPrompt" xml:space="preserve">
+    <value>确定卸载 {0} 吗？</value>
+  </data>
+  <data name="App.GameSetting.CleanLinks" xml:space="preserve">
+    <value>同时删除硬链接运行目录及其中的所有文件</value>
+  </data>
+  <data name="App.GameSetting.CloseGame" xml:space="preserve">
+    <value>请先关闭正在运行的游戏。</value>
+  </data>
+  <data name="App.GameSetting.StopFailed" xml:space="preserve">
+    <value>无法安全停止当前任务，已取消卸载。</value>
+  </data>
+  <data name="App.GameSetting.InvalidInstall" xml:space="preserve">
+    <value>无法确认这是独立的游戏安装目录，已取消卸载。</value>
+  </data>
+  <data name="App.GameSetting.Uninstalled" xml:space="preserve">
+    <value>游戏已卸载</value>
+  </data>
   <data name="App.GameSetting.InstallPath" xml:space="preserve">
     <value>游戏安装路径</value>
   </data>

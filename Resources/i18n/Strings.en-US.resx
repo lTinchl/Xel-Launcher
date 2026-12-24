@@ -603,6 +603,27 @@
   <data name="App.GameSetting.EndfieldWebsite" xml:space="preserve">
     <value>Endfield Official Website</value>
   </data>
+  <data name="App.GameSetting.Uninstall" xml:space="preserve">
+    <value>Uninstall</value>
+  </data>
+  <data name="App.GameSetting.UninstallPrompt" xml:space="preserve">
+    <value>Uninstall {0}?</value>
+  </data>
+  <data name="App.GameSetting.CleanLinks" xml:space="preserve">
+    <value>Also delete linked runtime folders and their contents</value>
+  </data>
+  <data name="App.GameSetting.CloseGame" xml:space="preserve">
+    <value>Close the running game first.</value>
+  </data>
+  <data name="App.GameSetting.StopFailed" xml:space="preserve">
+    <value>Uninstall canceled because the current task could not be stopped safely.</value>
+  </data>
+  <data name="App.GameSetting.InvalidInstall" xml:space="preserve">
+    <value>Unable to verify the game installation folder. Uninstall canceled.</value>
+  </data>
+  <data name="App.GameSetting.Uninstalled" xml:space="preserve">
+    <value>Game uninstalled</value>
+  </data>
   <data name="App.GameSetting.InstallPath" xml:space="preserve">
     <value>Game Install Path</value>
   </data>
