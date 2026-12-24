@@ -310,7 +310,8 @@ namespace XelLauncher.Helpers
             if (pending is { } identity)
             {
                 var matches = candidates.Where(c =>
-                    c.PayloadProfile.AppCode == identity.AppCode &&
+                    (string.IsNullOrEmpty(identity.AppCode) ||
+                     c.PayloadProfile.AppCode == identity.AppCode) &&
                     c.PayloadProfile.Channel == identity.Channel &&
                     c.PayloadProfile.SubChannel == identity.SubChannel).ToArray();
                 if (matches.Length != 1)
