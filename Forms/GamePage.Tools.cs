@@ -254,7 +254,7 @@ namespace XelLauncher.Forms
             };
         }
 
-        private void BuildToolSidebar()
+        private void BuildToolSidebar(bool hidden)
         {
             if (_subBtns.Count == 0 || _coverPictureBox == null) return;
 
@@ -272,7 +272,7 @@ namespace XelLauncher.Forms
             _coverPictureBox.Controls.Add(_toolSidebar);
             RebuildToolSidebar();
             _coverPictureBox.SizeChanged += (s, e) => PositionToolSidebar();
-            ApplyToolSidebarVisibility(ConfigHelper.Load().HideToolSidebar);
+            ApplyToolSidebarVisibility(hidden);
             _toolSidebar.BringToFront();
         }
 

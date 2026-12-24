@@ -52,11 +52,22 @@ namespace XelLauncher
         private Rectangle _tabUnderlineTarget;
         private bool _tabUnderlineInitialized;
         private const int PersonalizationTab = 3;
-        private const int ArchiveRow = 12;
-        private const int GameDataRow = 13;
-        private const int ArchiveFolderRow = 14;
+        private const int ToolSidebarRow = 13;
+        private const int ArchiveRow = 11;
+        private const int GameDataRow = 12;
+        private const int LastPersonalizationRow = ToolSidebarRow + 4;
+        private readonly AntdUI.Switch _hideGameNotices = new();
+        private readonly AntdUI.Switch _hideThemeButton = new();
+        private readonly AntdUI.Switch _hideLanguageButton = new();
+        private readonly AntdUI.Switch _hideMoreButton = new();
 
-        private static bool IsPersonalizationRow(int row) => row is ArchiveRow or ArchiveFolderRow;
+        internal void CopyVisibilityTo(AppConfig cfg)
+        {
+            cfg.HideGameNotices = _hideGameNotices.Checked;
+            cfg.HideThemeButton = _hideThemeButton.Checked;
+            cfg.HideLanguageButton = _hideLanguageButton.Checked;
+            cfg.HideMoreButton = _hideMoreButton.Checked;
+        }
         private readonly AntdUI.Button _btnPersonalization = new();
         private int _selectedTab;
         private Panel _tabBar;
@@ -148,20 +159,10 @@ namespace XelLauncher
             _dualLaunchText.Paint += PaintDualLaunchConnector;
             AddArchiveLauncherImagesOption();
             AddGameDataOption();
-            var openArchive = new AntdUI.Button
-            {
-                Text = L("App.Setting.OpenArchiveFolder"),
-                IconSvg = "FolderOpenOutlined",
-                IconRatio = .58F,
-                IconGap = .18F,
-                Ghost = true,
-                Font = new Font("Microsoft YaHei UI", 9.5F),
-                Dock = DockStyle.Fill,
-                TextAlign = ContentAlignment.MiddleLeft,
-                Margin = Padding.Empty
-            };
-            openArchive.Click += OpenArchiveFolder;
-            tableSoftware.Controls.Add(openArchive, 0, ArchiveFolderRow);
+            AddVisibilityOption(ToolSidebarRow + 1, nameof(AppConfig.HideGameNotices), _hideGameNotices);
+            AddVisibilityOption(ToolSidebarRow + 2, nameof(AppConfig.HideThemeButton), _hideThemeButton);
+            AddVisibilityOption(ToolSidebarRow + 3, nameof(AppConfig.HideLanguageButton), _hideLanguageButton);
+            AddVisibilityOption(ToolSidebarRow + 4, nameof(AppConfig.HideMoreButton), _hideMoreButton);
             Size = DSize(600, 560);
             MinimumSize = Size;
             HideInternalUiOptions();
@@ -201,6 +202,10 @@ namespace XelLauncher
             switch11.Checked = UseHardLink = cfg.UseHardLink;
             _dualLaunchSwitch.Checked = cfg.AllowDualLaunch;
             UpdateDualLaunchVisibility();
+            _hideGameNotices.Checked = cfg.HideGameNotices;
+            _hideThemeButton.Checked = cfg.HideThemeButton;
+            _hideLanguageButton.Checked = cfg.HideLanguageButton;
+            _hideMoreButton.Checked = cfg.HideMoreButton;
             switch12.Checked = HideToolSidebar = cfg.HideToolSidebar;
             _showGameDataSwitch.Checked = ShowGameData = cfg.ShowGameData;
             CheckGameUpdates = cfg.CheckGameUpdates;
@@ -244,6 +249,22 @@ namespace XelLauncher
                 ? (dark ? AppTheme.DarkForegroundSecondary : Color.FromArgb(112, 118, 128))
                 : muted;
             _dualLaunchSwitch.Invalidate();
+        }
+
+        private void AddVisibilityOption(int row, string name, AntdUI.Switch toggle)
+        {
+            tableSoftware.RowCount = Math.Max(tableSoftware.RowCount, row + 1);
+            while (tableSoftware.RowStyles.Count <= row)
+                tableSoftware.RowStyles.Add(new RowStyle(SizeType.Absolute, 46F));
+
+            var key = "App.Setting." + name;
+            tableSoftware.Controls.Add(new AntdUI.Label
+            {
+                Dock = DockStyle.Fill, Text = L(key), LocalizationText = key
+            }, 0, row);
+            toggle.Anchor = AnchorStyles.None;
+            toggle.Size = DSize(50, 30);
+            tableSoftware.Controls.Add(toggle, 1, row);
         }
 
         private void AddGameDataOption()
@@ -323,7 +344,32 @@ namespace XelLauncher
             tableSoftware.RowStyles[13].Height = 46F;
             tableSoftware.RowStyles[14].SizeType = SizeType.Absolute;
             tableSoftware.RowStyles[14].Height = 20F;
-            tableSoftware.Controls.Add(_archiveLauncherImagesLabel, 0, ArchiveRow);
+            var archivePanel = new Panel { Dock = DockStyle.Fill, Margin = _archiveLauncherImagesLabel.Margin };
+            var openArchive = new AntdUI.Button
+            {
+                Text = L("App.Setting.OpenArchiveFolder"),
+                IconSvg = "FolderOpenOutlined",
+                IconRatio = .7F,
+                IconGap = .18F,
+                Ghost = true,
+                BorderWidth = 0,
+                WaveSize = 0,
+                Font = new Font("Microsoft YaHei UI", 8.5F)
+            };
+            openArchive.Click += OpenArchiveFolder;
+            archivePanel.Controls.Add(openArchive);
+            archivePanel.Controls.Add(_archiveLauncherImagesLabel);
+            _archiveLauncherImagesLabel.Dock = DockStyle.None;
+            archivePanel.Layout += (_, _) =>
+            {
+                var textSize = TextRenderer.MeasureText(openArchive.Text, openArchive.Font);
+                var width = textSize.Width + textSize.Height + D(12);
+                var height = Math.Min(archivePanel.Height, textSize.Height + D(8));
+                var left = Math.Max(0, archivePanel.Width - width);
+                openArchive.SetBounds(left, (archivePanel.Height - height) / 2, width, height);
+                _archiveLauncherImagesLabel.SetBounds(0, 0, left, archivePanel.Height);
+            };
+            tableSoftware.Controls.Add(archivePanel, 0, ArchiveRow);
             tableSoftware.Controls.Add(_archiveLauncherImagesSwitch, 1, ArchiveRow);
         }
 
@@ -421,6 +467,9 @@ namespace XelLauncher
                 }
             }
 
+            _archiveLauncherImagesLabel.Font = label6.Font;
+            _archiveLauncherImagesLabel.ForeColor = normalText;
+            _archiveLauncherImagesLabel.TextAlign = ContentAlignment.MiddleLeft;
             _dualLaunchText.BackColor = cardBack;
             _dualLaunchLabel.Font = label11.Font;
             _dualLaunchLabel.ForeColor = normalText;
@@ -1319,6 +1368,9 @@ namespace XelLauncher
             e.Graphics.FillRectangle(brush, D(2), 0, D(2), _dualLaunchText.ClientSize.Height);
         }
 
+        private static bool IsPersonalizationRow(int row) =>
+            row is >= ArchiveRow and <= LastPersonalizationRow;
+
         private void LayoutSoftwareRows()
         {
             if (_softwareCard == null) return;
@@ -1336,7 +1388,7 @@ namespace XelLauncher
             var switchHeight = fontHeight * 5 / 4;
             tableSoftware.ColumnStyles[1].Width = switchHeight * 9 / 5 + fontHeight;
             var rowHeight = fontHeight * 5 / 2;
-            for (int i = firstVisibleRow; i <= ArchiveFolderRow && i < tableSoftware.RowStyles.Count; i++)
+            for (int i = firstVisibleRow; i <= LastPersonalizationRow && i < tableSoftware.RowStyles.Count; i++)
             {
                 tableSoftware.RowStyles[i].SizeType = SizeType.Absolute;
                 tableSoftware.RowStyles[i].Height = rowHeight;
@@ -1349,7 +1401,7 @@ namespace XelLauncher
             tableSoftware.RowStyles[10].Height = _dualLaunchLabel.Height +
                 _dualLaunchDescription.Font.Height + _dualLaunchText.Margin.Vertical;
             var height = 0;
-            for (int i = firstVisibleRow; i <= ArchiveFolderRow; i++)
+            for (int i = firstVisibleRow; i <= LastPersonalizationRow; i++)
             {
                 var style = tableSoftware.RowStyles[i];
                 if (IsPersonalizationRow(i) != personalization)

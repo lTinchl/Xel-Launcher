@@ -10,6 +10,13 @@ namespace XelLauncher.Forms
 {
     public partial class Overview : AntdUI.Window
     {
+        private void ApplyHeaderVisibility(AppConfig cfg)
+        {
+            btn_mode.Visible = !cfg.HideThemeButton;
+            btn_global.Visible = !cfg.HideLanguageButton;
+            btn_more.Visible = !cfg.HideMoreButton;
+        }
+
         GameEntry _currentGame = null;
         readonly List<SidebarButton> _sidebarBtns = new();
         private NotifyIcon _trayIcon;
@@ -78,6 +85,7 @@ namespace XelLauncher.Forms
             RebuildSidebar();
             InitTrayIcon();
             RebuildFloatMenu();
+            ApplyHeaderVisibility(ConfigHelper.Load());
             btn_mode.Toggle = AntdUI.Config.IsDark;
             btn_mode.SetDarkIcon(AntdUI.Config.IsDark);
             Load += async (s, e) =>

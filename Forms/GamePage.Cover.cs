@@ -22,6 +22,13 @@ namespace XelLauncher.Forms
         private Rectangle _noticeAnimationTo;
         private bool _noticeAnimationEnabled;
         private bool _noticeUserCollapsed;
+        private bool _hideGameNotices;
+
+        internal void ApplyNoticeVisibility(bool hidden)
+        {
+            _hideGameNotices = hidden;
+            PositionNoticePanel();
+        }
 
         private string GetDefaultCoverPath()
         {
@@ -70,9 +77,12 @@ namespace XelLauncher.Forms
             Controls.Add(pb);
             BuildGameInfoBadge();
             _coverPictureBox.Controls.Add(panelLaunch);
-            BuildToolSidebar();
+            var preferences = ConfigHelper.Load();
+            _hideGameNotices = preferences.HideGameNotices;
+            BuildToolSidebar(preferences.HideToolSidebar);
             _noticePanel = new NoticeCarouselPanel(CreateFallbackBanners(img), CreateFallbackNotices())
             {
+                Visible = !_hideGameNotices,
                 Anchor = AnchorStyles.None,
             };
             _noticePanel.NoticeClick += NoticePanel_NoticeClick;
@@ -311,7 +321,7 @@ namespace XelLauncher.Forms
             if (_noticePanel == null || panelLaunch == null)
                 return;
 
-            if (!_noticePanel.HasNoticeContent)
+            if (_hideGameNotices || !_noticePanel.HasNoticeContent)
             {
                 StopNoticeAnimation(false);
                 _noticePanelHome = Rectangle.Empty;
@@ -432,7 +442,7 @@ namespace XelLauncher.Forms
 
         private Rectangle GetNoticePanelHome(Point launchPanelHome)
         {
-            if (_noticePanel == null || panelLaunch == null || !_noticePanel.HasNoticeContent)
+            if (_noticePanel == null || panelLaunch == null || _hideGameNotices || !_noticePanel.HasNoticeContent)
                 return Rectangle.Empty;
 
             int left = LogicalToDeviceUnits(28);

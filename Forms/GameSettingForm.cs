@@ -1424,11 +1424,16 @@ namespace XelLauncher.Forms
                 // Lay out in 96-DPI units so text measurements and control bounds scale together.
                 using var graphics = _overview.CreateGraphics();
                 float scale = graphics.DpiX / 96F;
-                int available = Math.Min(_overview.ClientSize.Width, Screen.FromControl(_overview).WorkingArea.Width);
-                int dialogWidth = Math.Clamp((int)(available / scale) - 48, 360, 560);
-                int margin = dialogWidth < 480 ? 20 : 32;
+                var workArea = Screen.FromControl(_overview).WorkingArea;
+                float availableWidth = Math.Min(_overview.ClientSize.Width, workArea.Width) / scale;
+                float availableHeight = Math.Min(_overview.ClientSize.Height, workArea.Height) / scale;
+                // Match Overview's design size without applying monitor DPI twice.
+                float zoom = Math.Clamp(Math.Min(availableWidth / 1280F, availableHeight / 760F), 0.9F, 1.5F);
+                int Unit(int value) => (int)Math.Round(value * zoom);
+                int dialogWidth = Math.Min(Unit(560), Math.Max(320, (int)availableWidth - Unit(48)));
+                int margin = Unit(dialogWidth < Unit(480) ? 20 : 32);
                 int width = dialogWidth - 2 * margin;
-                using var dialogFont = new Font("Microsoft YaHei UI", 11F);
+                using var dialogFont = new Font("Microsoft YaHei UI", 11F * zoom);
                 int TextHeight(string text, int space) => (int)Math.Ceiling(TextRenderer.MeasureText(
                     graphics, text, dialogFont, new Size((int)(space * scale), int.MaxValue),
                     TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height / scale);
@@ -1438,27 +1443,40 @@ namespace XelLauncher.Forms
                     BackColor = AntdUI.Config.IsDark ? AppTheme.DarkBackground : Color.FromArgb(250, 252, 255)
                 };
                 panel.SuspendLayout();
-                DialogSection.AddHeader(panel, title, margin, width, showMark: false, titleSize: 13.5F);
+                DialogSection.AddHeader(panel, title, margin, width, showMark: false, titleSize: 13.5F, zoom: zoom);
                 var warning = new AntdUI.Label
                 {
                     Text = prompt, Font = dialogFont, TextMultiLine = true,
-                    Location = new Point(margin, 72), TextAlign = ContentAlignment.MiddleLeft, Width = width,
-                    Height = TextHeight(prompt, width) + 8
+                    Location = new Point(margin, Unit(72)), TextAlign = ContentAlignment.MiddleLeft, Width = width,
+                    Height = TextHeight(prompt, width) + Unit(8)
                 };
                 panel.Controls.Add(warning);
-                var linksText = Localizer.GetRequiredString("App.GameSetting.CleanLinks");
-                var cleanLinks = new AntdUI.Checkbox
+                int footer = warning.Bottom + Unit(24);
+                AntdUI.Checkbox? cleanLinks = null;
+                if (plan.Runtimes.Length > 0)
                 {
-                    Text = linksText, Font = dialogFont, Left = margin, Top = warning.Bottom + 8,
-                    Width = width, Height = Math.Max(36, TextHeight(linksText, width - 36) + 12),
-                    ForeColor = AntdUI.Config.IsDark ? Color.FromArgb(190, 190, 190) : Color.FromArgb(80, 80, 80)
-                };
-                panel.Controls.Add(cleanLinks);
-                cleanLinks.Visible = plan.Runtimes.Length > 0;
-                int footer = (plan.Runtimes.Length > 0 ? cleanLinks.Bottom : warning.Bottom) + 24;
-                panel.Height = footer + DialogSection.ActionAreaHeight;
-                using var actionFont = new Font(dialogFont.FontFamily, 10F);
-                DialogSection.AddActions(panel, margin, title, actionFont);
+                    var linksText = Localizer.GetRequiredString("App.GameSetting.CleanLinks");
+                    int textWidth = width - Unit(32);
+                    int rowHeight = Math.Max(Unit(36), TextHeight(linksText, textWidth) + Unit(12));
+                    cleanLinks = new AntdUI.Checkbox
+                    {
+                        AccessibleName = linksText, Font = dialogFont, Text = string.Empty,
+                        Bounds = new Rectangle(margin, warning.Bottom + Unit(8), Unit(32), rowHeight)
+                    };
+                    var caption = new AntdUI.Label
+                    {
+                        Text = linksText, Font = dialogFont, TextMultiLine = true,
+                        TextAlign = ContentAlignment.MiddleLeft,
+                        Bounds = new Rectangle(cleanLinks.Right, cleanLinks.Top, textWidth, rowHeight),
+                        ForeColor = AntdUI.Config.IsDark ? Color.FromArgb(190, 190, 190) : Color.FromArgb(80, 80, 80)
+                    };
+                    caption.Click += (_, _) => cleanLinks.Checked = !cleanLinks.Checked;
+                    panel.Controls.AddRange([cleanLinks, caption]);
+                    footer = cleanLinks.Bottom + Unit(24);
+                }
+                panel.Height = footer + Unit(DialogSection.ActionAreaHeight);
+                using var actionFont = new Font(dialogFont.FontFamily, 10F * zoom);
+                DialogSection.AddActions(panel, margin, title, actionFont, zoom);
                 panel.AutoScaleDimensions = new SizeF(96, 96);
                 panel.AutoScaleMode = AutoScaleMode.Dpi;
                 panel.ResumeLayout(true);
@@ -1472,7 +1490,7 @@ namespace XelLauncher.Forms
                 {
                     Enabled = false;
                     button.Loading = true;
-                    await plan.ExecuteAsync(cleanLinks.Checked);
+                    await plan.ExecuteAsync(cleanLinks?.Checked == true);
                 }
                 finally
                 {
