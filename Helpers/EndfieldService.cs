@@ -543,6 +543,14 @@ namespace XelLauncher.Helpers
             var profile = ServerPayloadUpdater.GetProfile(_iconName);
             if (profile != null)
                 ServerPayloadDeployment.CleanForeignChannelFiles(profile, installPath);
+            await LegacyUpdateCleanup.AfterRepairAsync(installPath, async () =>
+            {
+                manager.InitAsync(in cancelToken, out var refresh);
+                if (await refresh.AsTask<int>().ConfigureAwait(false) != 0) return null;
+                manager.GetCurrentGameVersion(out GameVersion local);
+                manager.GetApiGameVersion(out GameVersion remote);
+                return local == remote && local != GameVersion.Empty ? local.ToString() : null;
+            }, ct).ConfigureAwait(false);
         }
 
         private static void TryCancelPluginToken(Guid cancelToken)
