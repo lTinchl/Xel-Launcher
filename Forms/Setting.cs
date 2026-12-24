@@ -54,6 +54,9 @@ namespace XelLauncher
         private const int PersonalizationTab = 3;
         private const int ArchiveRow = 12;
         private const int GameDataRow = 13;
+        private const int ArchiveFolderRow = 14;
+
+        private static bool IsPersonalizationRow(int row) => row is ArchiveRow or ArchiveFolderRow;
         private readonly AntdUI.Button _btnPersonalization = new();
         private int _selectedTab;
         private Panel _tabBar;
@@ -145,6 +148,20 @@ namespace XelLauncher
             _dualLaunchText.Paint += PaintDualLaunchConnector;
             AddArchiveLauncherImagesOption();
             AddGameDataOption();
+            var openArchive = new AntdUI.Button
+            {
+                Text = L("App.Setting.OpenArchiveFolder"),
+                IconSvg = "FolderOpenOutlined",
+                IconRatio = .58F,
+                IconGap = .18F,
+                Ghost = true,
+                Font = new Font("Microsoft YaHei UI", 9.5F),
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleLeft,
+                Margin = Padding.Empty
+            };
+            openArchive.Click += OpenArchiveFolder;
+            tableSoftware.Controls.Add(openArchive, 0, ArchiveFolderRow);
             Size = DSize(600, 560);
             MinimumSize = Size;
             HideInternalUiOptions();
@@ -253,6 +270,24 @@ namespace XelLauncher
             tableSoftware.Controls.Add(label, 0, row);
             tableSoftware.Controls.Add(_showGameDataSwitch, 1, row);
         }
+        private void OpenArchiveFolder(object sender, EventArgs e)
+        {
+            try
+            {
+                var folder = GameCoverCache.LauncherArchiveRoot;
+                Directory.CreateDirectory(folder);
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder)
+                {
+                    UseShellExecute = true
+                });
+            }
+            catch (Exception ex)
+            {
+                LogHelper.LogError(ex, "OpenArchiveFolder");
+                AntdUI.Message.error(form, L("App.Setting.OpenArchiveFolderFailed"));
+            }
+        }
+
         private void AddArchiveLauncherImagesOption()
         {
             _archiveLauncherImagesLabel = new AntdUI.Label
@@ -1294,14 +1329,14 @@ namespace XelLauncher
             {
                 var row = tableSoftware.GetRow(control);
                 if (row >= firstVisibleRow)
-                    control.Visible = row == ArchiveRow ? personalization : !personalization;
+                    control.Visible = IsPersonalizationRow(row) == personalization;
             }
 
             var fontHeight = label6.Font.Height;
             var switchHeight = fontHeight * 5 / 4;
             tableSoftware.ColumnStyles[1].Width = switchHeight * 9 / 5 + fontHeight;
             var rowHeight = fontHeight * 5 / 2;
-            for (int i = firstVisibleRow; i <= GameDataRow && i < tableSoftware.RowStyles.Count; i++)
+            for (int i = firstVisibleRow; i <= ArchiveFolderRow && i < tableSoftware.RowStyles.Count; i++)
             {
                 tableSoftware.RowStyles[i].SizeType = SizeType.Absolute;
                 tableSoftware.RowStyles[i].Height = rowHeight;
@@ -1314,10 +1349,10 @@ namespace XelLauncher
             tableSoftware.RowStyles[10].Height = _dualLaunchLabel.Height +
                 _dualLaunchDescription.Font.Height + _dualLaunchText.Margin.Vertical;
             var height = 0;
-            for (int i = firstVisibleRow; i <= GameDataRow; i++)
+            for (int i = firstVisibleRow; i <= ArchiveFolderRow; i++)
             {
                 var style = tableSoftware.RowStyles[i];
-                if (i == ArchiveRow ? !personalization : personalization)
+                if (IsPersonalizationRow(i) != personalization)
                     style.Height = 0;
                 height += (int)style.Height;
             }
