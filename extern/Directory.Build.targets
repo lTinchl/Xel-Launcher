@@ -1,0 +1,23 @@
+﻿<Project>
+  <!-- Hypergryph v1.3.3 drops the manifest directory at both lookup sites.
+       Compile a corrected copy in obj, leaving the pinned checkout unchanged. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Hi3Helper.Hypergryph.Core'">
+    <Compile Include="$(MSBuildThisFileDirectory)ExtractedFileIndex.cs" />
+  </ItemGroup>
+  <Target Name="PreserveHypergryphPatchPaths" BeforeTargets="CoreCompile"
+          Condition="'$(MSBuildProjectName)' == 'Hi3Helper.Hypergryph.Core'">
+    <PropertyGroup>
+      <_Installer>Management\HgGameInstaller.Install.cs</_Installer>
+      <_Output>$(IntermediateOutputPath)HgGameInstaller.Install.g.cs</_Output>
+      <_Source>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\$(_Installer)'))</_Source>
+      <_Fixed>$(_Source.Replace('var extractFileMap = new Dictionary&lt;string, string&gt;(StringComparer.OrdinalIgnoreCase)', 'var extractFileMap = new ExtractedFileIndex(tempExtractDir)').Replace('extractFileMap[Path.GetFileName(file)] = file', 'extractFileMap.Add(file)').Replace('Path.GetFileName(fileNode.LocalPath)', 'fileNode.LocalPath').Replace('Path.GetFileName(patchInfo.PatchPath)', 'patchInfo.PatchPath'))</_Fixed>
+    </PropertyGroup>
+    <Error Condition="!$(_Fixed.Contains('new ExtractedFileIndex(tempExtractDir)')) Or !$(_Fixed.Contains('extractFileMap.Add(file)')) Or $(_Fixed.Contains('Path.GetFileName(patchInfo.PatchPath)')) Or $(_Fixed.Contains('Path.GetFileName(fileNode.LocalPath)'))"
+           Text="Review the Hypergryph installer path adapter for this plugin revision." />
+    <WriteLinesToFile File="$(_Output)" Lines="$([MSBuild]::Escape($(_Fixed)))" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Remove="$(_Installer)" />
+      <Compile Include="$(_Output)" />
+    </ItemGroup>
+  </Target>
+</Project>
