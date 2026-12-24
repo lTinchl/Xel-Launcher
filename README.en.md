@@ -33,6 +33,8 @@
   <span> | </span>
   <a href="#project-structure">Project Structure</a>
   <span> | </span>
+  <a href="#build-from-source">Build from Source</a>
+  <span> | </span>
   <a href="#special-thanks">Special Thanks</a>
 </p>
 
@@ -74,10 +76,39 @@ XelLauncher/
 ├── Resources/
 │   ├── i18n/                     # Localization resources
 │   └── Icon/                     # Application and game icons
+├── extern/
+│   └── Hi3Helper.Plugin.Hypergryph/  # Game download/update plugin (git submodule, pinned commit)
 ├── Program.cs                    # Application entry point
 ├── XelLauncher.csproj            # .NET project file
 ├── XelLauncher.sln               # Visual Studio solution
 ```
+
+## Build from Source
+
+You need Windows, Git, and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) with the Windows 10.0.17763 targeting pack. Game download and update support comes from a git submodule of [Hi3Helper.Plugin.Hypergryph](https://github.com/misaka10843/Hi3Helper.Plugin.Hypergryph), pinned to `b82ca266f4cab718251efbf4fc42a7cbab312e88` (tags `Endfield@v1.3.3` / `Arknights@v1.3.3`). Nested submodules `Hi3Helper.Plugin.Core` and `SevenZipExtractor` (including `7z.dll`) are locked by that commit. Do not track the plugin repository's `main` branch. Current launcher sources use the published Google Play preset name `EndfieldPlayPresetConfig` and detect unfinished updates from the plugin working directories.
+
+```powershell
+git clone --recurse-submodules https://github.com/lTinchl/Xel-Launcher.git
+cd Xel-Launcher
+```
+
+If the clone omitted `--recurse-submodules`:
+
+```powershell
+git submodule update --init --recursive
+```
+
+After `extern\Hi3Helper.Plugin.Hypergryph\Hi3Helper.Plugin.Core\Hi3Helper.Plugin.Core.csproj` and `extern\Hi3Helper.Plugin.Hypergryph\SevenZipExtractor\SevenZipExtractor\Lib\7z.dll` exist:
+
+```powershell
+dotnet restore XelLauncher.sln
+dotnet build XelLauncher.sln -c Release
+dotnet publish XelLauncher.csproj -c Release
+```
+
+Publish output is under `bin\Release\win-x64\publish\`. Single-file publish copies `7z.dll` to `publish\Lib\7z.dll`.
+
+You may override `HypergryphPluginRoot` to another checkout of the same commit. The original author's `H:\Vs Project\...` layout is not required. The launcher project sits at the repository root and excludes `Tests`, `Tools`, `extern`, and any nested `bin`/`obj` trees so sibling projects and their build outputs are not compiled into the launcher.
 
 > [!CAUTION]
 > Do **not** place the game's root directory on the same disk as Tencent ACE Anti-Cheat. Doing so can prevent the launcher from reading the game directory, making server switching unavailable.
@@ -91,7 +122,7 @@ XelLauncher/
 - UI Framework: [AntdUI](https://github.com/AntdUI/AntdUI)
 - Concept reference: [Arknights PC server switching guide](https://www.bilibili.com/video/BV1VHFRzoE7T/?spm_id_from=333.337.search-card.all.click&vd_source=ec94b95a235413f9ad5d2ccb4597ac9f)
 - Seamless account switching: [Arknights PC multi-account switching guide](https://www.bilibili.com/video/BV1dgcsz1EjM/?share_source=copy_web&vd_source=5d993adf522c16219536a4e8a61f8484)
-- Game download & update: [Hi3Helper.Plugin.Arknights](https://github.com/misaka10843/Hi3Helper.Plugin.Arknights) · [Hi3Helper.Plugin.Endfield](https://github.com/misaka10843/Hi3Helper.Plugin.Endfield)
+- Game download & update: [Hi3Helper.Plugin.Hypergryph](https://github.com/misaka10843/Hi3Helper.Plugin.Hypergryph)
 ## Disclaimer
 
 - This project is an unofficial tool and has no affiliation with Hypergryph or any of its affiliated organizations/groups/studios. Game images and data copyrights belong to their respective owners.

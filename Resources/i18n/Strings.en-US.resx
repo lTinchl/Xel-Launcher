@@ -261,6 +261,16 @@
   <data name="App.Game.Install.Completed" xml:space="preserve">
     <value>Completed</value>
   </data>
+  <data name="App.Game.Space.Path" xml:space="preserve"><value>Installation folder</value></data>
+  <data name="App.Game.Space.Download" xml:space="preserve"><value>Download size</value></data>
+  <data name="App.Game.Space.Reserve" xml:space="preserve"><value>Estimated space needed</value></data>
+  <data name="App.Game.Space.Free" xml:space="preserve"><value>Available space</value></data>
+  <data name="App.Game.Space.Unknown" xml:space="preserve">
+    <value>Unavailable</value>
+  </data>
+  <data name="App.Game.Space.Low" xml:space="preserve">
+    <value>Space may be insufficient. Continue anyway?</value>
+  </data>
   <data name="App.Game.Install.Init" xml:space="preserve">
     <value>Initializing...</value>
   </data>
@@ -603,6 +613,27 @@
   <data name="App.GameSetting.EndfieldWebsite" xml:space="preserve">
     <value>Endfield Official Website</value>
   </data>
+  <data name="App.GameSetting.Uninstall" xml:space="preserve">
+    <value>Uninstall</value>
+  </data>
+  <data name="App.GameSetting.UninstallPrompt" xml:space="preserve">
+    <value>Uninstall {0}?</value>
+  </data>
+  <data name="App.GameSetting.CleanLinks" xml:space="preserve">
+    <value>Also delete linked runtime folders and their contents</value>
+  </data>
+  <data name="App.GameSetting.CloseGame" xml:space="preserve">
+    <value>Close the running game first.</value>
+  </data>
+  <data name="App.GameSetting.StopFailed" xml:space="preserve">
+    <value>Uninstall canceled because the current task could not be stopped safely.</value>
+  </data>
+  <data name="App.GameSetting.InvalidInstall" xml:space="preserve">
+    <value>Unable to verify the game installation folder. Uninstall canceled.</value>
+  </data>
+  <data name="App.GameSetting.Uninstalled" xml:space="preserve">
+    <value>Game uninstalled</value>
+  </data>
   <data name="App.GameSetting.InstallPath" xml:space="preserve">
     <value>Game Install Path</value>
   </data>
@@ -717,6 +748,12 @@
   <data name="App.Setting.CloseAfterLaunch" xml:space="preserve">
     <value>Close after launching game</value>
   </data>
+  <data name="App.Setting.OpenArchiveFolder" xml:space="preserve">
+    <value>Open containing folder</value>
+  </data>
+  <data name="App.Setting.OpenArchiveFolderFailed" xml:space="preserve">
+    <value>Unable to open the background folder.</value>
+  </data>
   <data name="App.Setting.ArchiveLauncherImages" xml:space="preserve">
     <value>Save launcher background image</value>
   </data>
@@ -728,6 +765,18 @@
   </data>
   <data name="App.Setting.MinimizeToTray" xml:space="preserve">
     <value>Minimize to Tray</value>
+  </data>
+  <data name="App.GameSetting.ChangeBackground" xml:space="preserve">
+    <value>Change background</value>
+  </data>
+  <data name="App.GameSetting.ResetBackground" xml:space="preserve">
+    <value>Restore default background</value>
+  </data>
+  <data name="App.GameSetting.BackgroundError" xml:space="preserve">
+    <value>Could not change the background. Check that the image or MP4 video opens correctly and that the configuration folder is writable.</value>
+  </data>
+  <data name="App.Setting.Personalization" xml:space="preserve">
+    <value>Personalization</value>
   </data>
   <data name="App.Setting.Software" xml:space="preserve">
     <value>Software</value>
@@ -2844,6 +2893,10 @@
   <data name="App.Browser.OpenFailed" xml:space="preserve">
     <value>Unable to open the default browser. Check the default apps settings in Windows.</value>
   </data>
+  <data name="App.Setting.HideGameNotices" xml:space="preserve"><value>Hide game announcements</value></data>
+  <data name="App.Setting.HideThemeButton" xml:space="preserve"><value>Hide theme switch</value></data>
+  <data name="App.Setting.HideLanguageButton" xml:space="preserve"><value>Hide language menu</value></data>
+  <data name="App.Setting.HideMoreButton" xml:space="preserve"><value>Hide More menu (including About)</value></data>
   <data name="App.Setting.ShowGameData" xml:space="preserve"><value>Show game data panel</value></data>
   <data name="App.Game.DataDisclaimer" xml:space="preserve"><value>Queried data may be delayed and is for reference only. Please refer to the actual in-game data</value></data>
   <data name="App.Game.Dashboard.ExpandToLoad" xml:space="preserve"><value>Expand to load game data</value></data>

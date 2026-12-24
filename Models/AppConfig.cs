@@ -114,6 +114,10 @@ namespace XelLauncher.Models
         public string Language { get; set; } = "";                          // 用户选择的语言 (zh-CN / en-US)
         public bool CheckGameUpdates { get; set; } = false;                // 检查游戏更新
         public bool ArchiveLauncherImages { get; set; } = false;           // 保存 API 新启动器图片
+        public bool HideGameNotices { get; set; }
+        public bool HideThemeButton { get; set; }
+        public bool HideLanguageButton { get; set; }
+        public bool HideMoreButton { get; set; }
         public bool HideToolSidebar { get; set; } = false;                 // 隐藏游戏页工具栏
         /// <summary>
         /// 主题模式："system"（跟随系统）、"light"（强制浅色）、"dark"（强制深色）

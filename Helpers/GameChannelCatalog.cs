@@ -292,7 +292,7 @@ namespace XelLauncher.Helpers
                 "Endfield (Google Play)", GameFamily.Endfield, "GooglePlay", "Endfield",
                 "PlayEndfield.ico", true,
                 false, false, "Google Play",
-                PlayEndfieldPayload, () => new EndfieldGooglePlayPresetConfig()),
+                PlayEndfieldPayload, () => new EndfieldPlayPresetConfig()),
             new(
                 "SteamEndfield", "终末地(Steam)", "明日方舟：终末地（Steam）",
                 "Endfield (Steam)", GameFamily.Endfield, "Steam", "Endfield",

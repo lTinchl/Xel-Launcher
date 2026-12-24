@@ -39,12 +39,26 @@ namespace XelLauncher.Forms
         {
             var timer = new System.Windows.Forms.Timer { Interval = 1000 };
             timer.Tick += (s, e) => _ = UpdateGameRunningStateAsync();
-            HandleCreated += (s, e) =>
+            void SyncMonitor(object sender, EventArgs e)
             {
-                _ = UpdateGameRunningStateAsync();
+                if (!IsHandleCreated || Disposing || IsDisposed || !IsPageActive)
+                {
+                    timer.Stop();
+                    return;
+                }
+                if (timer.Enabled) return;
                 timer.Start();
+                _ = UpdateGameRunningStateAsync();
+            }
+            HandleCreated += SyncMonitor;
+            VisibleChanged += SyncMonitor;
+            _overview.Resize += SyncMonitor;
+            Disposed += (s, e) =>
+            {
+                _overview.Resize -= SyncMonitor;
+                timer.Dispose();
             };
-            Disposed += (s, e) => timer.Dispose();
+            SyncMonitor(this, EventArgs.Empty);
         }
 
         private Task UpdateGameRunningStateAsync()
@@ -133,11 +147,12 @@ namespace XelLauncher.Forms
 
         private async Task<bool> CheckGameStatusAsync()
         {
+            if (IsDisposed || Disposing) return false;
+            var path = GetConfiguredGamePath();
             if (!SupportsGameManagement)
             {
                 try
                 {
-                    var path = GetConfiguredGamePath();
                     if (!string.IsNullOrWhiteSpace(path))
                         await Task.Run(() => SharedRootManager.ResolveAndPersist(
                             _game.IconName, path, detectBaseChannel: true));
@@ -147,18 +162,28 @@ namespace XelLauncher.Forms
                 }
                 catch { return false; }
             }
+            bool missingPath = string.IsNullOrWhiteSpace(path);
+            if (missingPath)
+            {
+                _activeUpdate = null;
+                _preloadCompleted = false;
+                _gameState = GameState.NotInstalled;
+                RefreshGameStartButton();
+                RefreshGameInfoBadge();
+            }
+
             try { _service = new EndfieldService(_game.IconName); }
             catch { return false; }
 
             _ = RefreshRemoteCoverAsync();
             _ = RefreshLauncherNoticeAsync();
+            if (missingPath) return true;
 
             try
             {
-                var currentPath = GetConfiguredGamePath();
-                if (_gameState == GameState.Repairing || GameRepairManager.IsRepairing(currentPath))
+                if (_gameState == GameState.Repairing || GameRepairManager.IsRepairing(path))
                 {
-                    _repairingPath = currentPath;
+                    _repairingPath = path;
                     _gameState = GameState.Repairing;
                     if (IsHandleCreated)
                         BeginInvoke(() => RefreshGameStartButton());
@@ -166,13 +191,11 @@ namespace XelLauncher.Forms
                 }
 
                 var cfg = ConfigHelper.Load();
-                var entry = cfg.Games.Find(g => g.IconName == _game.IconName);
-                string path = entry?.RootPath ?? _game.RootPath;
-                if (string.IsNullOrEmpty(path)) return false;
                 var token = _coverCts.Token;
                 var operationTarget = await Task.Run(() => SharedRootManager.ResolveMaintenanceTarget(
                     _game.IconName, path, allowUninstalledTarget: true), token);
-                if (token.IsCancellationRequested || IsDisposed) return false;
+                if (token.IsCancellationRequested || IsDisposed ||
+                    !IsSameInstallPath(path, GetConfiguredGamePath())) return false;
                 var effectiveIconName = operationTarget.EffectiveIconName;
 
                 var activeUpdate = GameUpdateManager.Find(path);
@@ -199,7 +222,8 @@ namespace XelLauncher.Forms
                     using var statusService = new EndfieldService(effectiveIconName);
                     return await statusService.CheckStatusAsync(path, token).ConfigureAwait(false);
                 }, token);
-                if (status == null || token.IsCancellationRequested || IsDisposed) return false;
+                if (status == null || token.IsCancellationRequested || IsDisposed ||
+                    !IsSameInstallPath(path, GetConfiguredGamePath())) return false;
 
                 activeUpdate = GameUpdateManager.Find(path);
                 if (activeUpdate != null)
@@ -230,6 +254,8 @@ namespace XelLauncher.Forms
                 // Disk flushes and config lock contention must not block the UI.
                 await Task.Run(() => ConfigHelper.Update(cfgToUpdate =>
                 {
+                    var entryToUpdate = cfgToUpdate.Games.Find(g => g.IconName == _game.IconName);
+                    if (!IsSameInstallPath(path, entryToUpdate?.RootPath)) return;
                     cfgToUpdate.GameStatusCache[_game.IconName] = new CachedGameStatus
                     {
                         IsInstalled = status.IsInstalled,
@@ -241,7 +267,6 @@ namespace XelLauncher.Forms
                         PreloadVersion = preloadVersion,
                         InstallPath = path
                     };
-                    var entryToUpdate = cfgToUpdate.Games.Find(g => g.IconName == _game.IconName);
                     if (entryToUpdate != null && !string.IsNullOrEmpty(status.LocalVersion))
                         entryToUpdate.LocalVersion = status.LocalVersion;
                 }), token);
@@ -321,18 +346,101 @@ namespace XelLauncher.Forms
             RefreshPreloadButton();
         }
 
-        private void InstallOrUpdateGame()
+        private bool _checkingDownload;
+
+        private static string FormatDownloadSpace(long? bytes)
         {
+            if (bytes is not long value) return Localizer.GetRequiredString("App.Game.Space.Unknown");
+            string[] units = ["B", "KB", "MB", "GB", "TB"];
+            double amount = value;
+            int unit = 0;
+            while (amount >= 1024 && unit < units.Length - 1)
+            {
+                amount /= 1024;
+                unit++;
+            }
+            return $"{amount:N2} {units[unit]}";
+        }
+
+        private async Task<(DialogResult Result, string Path)> ConfirmDownloadAsync(string path)
+        {
+            var icon = _game.IconName;
+            var state = _gameState;
+            _checkingDownload = true;
+            GameStart.Enabled = false;
+            GameStart.Text = Localizer.GetRequiredString("App.Game.Install.Init");
+            try
+            {
+                long? download = null, reserve = null, free = null;
+                try
+                {
+                    (download, reserve) = await Task.Run(async () =>
+                    {
+                        using var service = new EndfieldService(icon);
+                        return await service.EstimateInstallAsync(path);
+                    });
+                }
+                catch (Exception ex) { LogHelper.Log($"Download estimate failed: {ex.Message}"); }
+                try
+                {
+                    free = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(path))!).AvailableFreeSpace;
+                }
+                catch (Exception ex) { LogHelper.Log($"Disk space lookup failed: {ex.Message}"); }
+
+                if (IsDisposed || !IsHandleCreated || icon != _game.IconName || state != _gameState)
+                    return (DialogResult.Cancel, path);
+                var title = Localizer.GetRequiredString(state == GameState.NotInstalled
+                    ? "App.Game.Install" : "App.Game.Update");
+                int available = Math.Min(_overview.ClientSize.Width, Screen.FromControl(_overview).WorkingArea.Width);
+                using var content = new DownloadConfirmation(title, path, download, reserve, free,
+                    state == GameState.NotInstalled, available * 96 / _overview.DeviceDpi - 40);
+                var result = AntdUI.Modal.open(new AntdUI.Modal.Config(_overview, content)
+                {
+                    OkText = null,
+                    CancelText = null,
+                    BtnHeight = 0,
+                    MaskClosable = false,
+                    CloseIcon = false
+                });
+                return (result, content.SelectedPath);
+            }
+            finally
+            {
+                _checkingDownload = false;
+                if (!IsDisposed && IsHandleCreated) RefreshGameStartButton();
+            }
+        }
+
+        private async Task InstallOrUpdateGameAsync()
+        {
+            if (_checkingDownload) return;
             var cfg = ConfigHelper.Load();
             var entry = cfg.Games.Find(g => g.IconName == _game.IconName);
             string path = entry?.RootPath ?? _game.RootPath;
 
-            if (string.IsNullOrEmpty(path))
+            bool selectPath = string.IsNullOrEmpty(path);
+            if (selectPath)
             {
                 path = Helpers.DialogHelper.BrowseFolder(
                     _overview?.IsHandleCreated == true ? _overview.Handle : IntPtr.Zero,
                     Localizer.GetRequiredString("App.Game.SelectInstallDir"));
                 if (path == null) return;
+            }
+
+            if (_gameState != GameState.Paused && GameUpdateManager.Find(path) == null)
+            {
+                while (true)
+                {
+                    var choice = await ConfirmDownloadAsync(path);
+                    if (choice.Result == DialogResult.OK) break;
+                    if (choice.Result != DialogResult.Retry) return;
+                    path = choice.Path;
+                    selectPath = true;
+                }
+            }
+
+            if (selectPath)
+            {
                 var cfg2 = ConfigHelper.Load();
                 var e2 = cfg2.Games.Find(g => g.IconName == _game.IconName);
                 if (e2 != null)
@@ -811,7 +919,7 @@ namespace XelLauncher.Forms
                     await LinkedRuntimeService.PrepareSharedRootForMutationAsync(
                         effectiveIconName,
                         path,
-                        SharedRootMutationKind.Repair);
+                        SharedRootMutationKind.Repair, GameRepairManager.GetToken(path));
                     using var service = new EndfieldService(effectiveIconName);
                     LogHelper.Log(
                         $"Game repair started: requested={_game.IconName} | " +
@@ -832,7 +940,7 @@ namespace XelLauncher.Forms
                         lastTick = now;
                         config.Text = label;
                         config.Refresh();
-                    });
+                    }, GameRepairManager.GetToken(path));
 
                     SharedRootManager.RecordBaseChannel(
                         effectiveIconName,
@@ -1011,7 +1119,7 @@ namespace XelLauncher.Forms
             if (SupportsGameManagement &&
                 (_gameState == GameState.NotInstalled || _gameState == GameState.HasUpdate || _gameState == GameState.Paused))
             {
-                InstallOrUpdateGame();
+                await InstallOrUpdateGameAsync();
                 return;
             }
 

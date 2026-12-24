@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using XelLauncher.Helpers;
 using XelLauncher.Models;
@@ -55,6 +56,18 @@ namespace XelLauncher.Forms
             };
 
             // ── 安装路径输入框 ──
+            var uninstall = new AntdUI.Button
+            {
+                Text = Localizer.GetRequiredString("App.GameSetting.Uninstall"),
+                IconSvg = "DeleteOutlined",
+                IconRatio = .72F,
+                Ghost = true,
+                ForeColor = Color.Gray,
+                Font = lblPathSection.Font,
+                Enabled = !string.IsNullOrWhiteSpace(currentPath)
+            };
+            uninstall.Click += async (_, _) => await UninstallAsync(uninstall);
+
             _inputPath = new AntdUI.Input
             {
                 Text = currentPath,
@@ -65,6 +78,7 @@ namespace XelLauncher.Forms
             };
             _inputPath.TextChanged += (s, e) =>
             {
+                uninstall.Enabled = !string.IsNullOrWhiteSpace(_inputPath.Text);
                 if (!_suppressPathAutoSave)
                     AutoSave(_inputPath.Text.Trim());
             };
@@ -740,9 +754,53 @@ namespace XelLauncher.Forms
             Controls.Add(swExtra);
             Controls.Add(btnManage);
             Controls.Add(lblPathSection);
+            Controls.Add(uninstall);
             Controls.Add(_inputPath);
             Controls.Add(btnBrowse);
             Controls.Add(btnOpenDir);
+
+            var changeBackground = new AntdUI.Button
+            {
+                Text = Localizer.GetRequiredString("App.GameSetting.ChangeBackground"),
+                IconSvg = "PictureOutlined", IconRatio = .58F, IconGap = .18F,
+                Size = btnBrowse.Size, Ghost = true
+            };
+            var resetBackground = new AntdUI.Button
+            {
+                Text = Localizer.GetRequiredString("App.GameSetting.ResetBackground"),
+                IconSvg = "UndoOutlined", IconRatio = .58F, IconGap = .18F,
+                Size = btnBrowse.Size, Ghost = true,
+                Visible = File.Exists(GameCoverCache.GetCustomBackgroundPath(game.IconName)) ||
+                          File.Exists(GameCoverCache.GetCustomVideoPath(game.IconName))
+            };
+            changeBackground.Click += async (_, _) =>
+            {
+                using var dialog = new OpenFileDialog
+                {
+                    Title = changeBackground.Text,
+                    Filter = "PNG / JPEG / MP4|*.png;*.jpg;*.jpeg;*.mp4|MP4|*.mp4|PNG / JPEG|*.png;*.jpg;*.jpeg",
+                    RestoreDirectory = true
+                };
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                changeBackground.Enabled = resetBackground.Enabled = false;
+                bool changed;
+                try { changed = await ChangeBackgroundAsync(dialog.FileName); }
+                finally
+                {
+                    if (!IsDisposed) changeBackground.Enabled = resetBackground.Enabled = true;
+                }
+                if (!changed || IsDisposed) return;
+                resetBackground.Visible = true;
+                ReapplyResponsiveLayout();
+            };
+            resetBackground.Click += async (_, _) =>
+            {
+                if (!await ChangeBackgroundAsync(null)) return;
+                resetBackground.Visible = false;
+                ReapplyResponsiveLayout();
+            };
+            Controls.Add(changeBackground);
+            Controls.Add(resetBackground);
             Size = GetInitialDrawerSize();
             MinimumSize = new Size(Math.Min(320, Size.Width), Math.Min(300, Size.Height));
 
@@ -847,7 +905,9 @@ namespace XelLauncher.Forms
 
                 lblPathSection.Left = margin;
                 lblPathSection.Top = gapMedium;
-                lblPathSection.Width = contentWidth;
+                int uninstallWidth = TextRenderer.MeasureText(uninstall.Text, uninstall.Font).Width + gapSmall * 4;
+                uninstall.SetBounds(contentRight - uninstallWidth, gapMedium, uninstallWidth, lblPathSection.Height);
+                lblPathSection.Width = contentWidth - uninstallWidth;
                 _inputPath.Left = margin;
                 _inputPath.Top = lblPathSection.Bottom + gapSmall;
                 _inputPath.Width = contentWidth;
@@ -869,6 +929,7 @@ namespace XelLauncher.Forms
                 foreach (Control control in contentPanel.Controls)
                 {
                     if (control == lblPathSection ||
+                        control == uninstall ||
                         control == _inputPath ||
                         control == btnBrowse ||
                         control == btnOpenDir ||
@@ -979,6 +1040,81 @@ namespace XelLauncher.Forms
                 contentPanel.HorizontalScroll.Maximum = 0;
             }
 
+        }
+
+        private static async Task ValidateVideoAsync(string path)
+        {
+            var opened = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var probe = new System.Windows.Media.MediaPlayer { IsMuted = true };
+            probe.MediaOpened += (_, _) => opened.TrySetResult(probe.HasVideo);
+            probe.MediaFailed += (_, e) => opened.TrySetException(e.ErrorException);
+            try
+            {
+                probe.Open(new Uri(path));
+                if (!await opened.Task.WaitAsync(TimeSpan.FromSeconds(15)))
+                    throw new InvalidDataException("The MP4 contains no video track.");
+            }
+            finally { probe.Close(); }
+        }
+
+        private async Task<bool> ChangeBackgroundAsync(string source)
+        {
+            var path = GameCoverCache.GetCustomBackgroundPath(_game.IconName);
+            var videoPath = GameCoverCache.GetCustomVideoPath(_game.IconName);
+            bool video = string.Equals(Path.GetExtension(source), ".mp4", StringComparison.OrdinalIgnoreCase);
+            bool released = false;
+            try
+            {
+                if (source == null)
+                {
+                    _gamePage?.ReleaseCustomVideo();
+                    released = true;
+                    if (File.Exists(videoPath)) File.Delete(videoPath);
+                    File.Delete(path);
+                }
+                else
+                {
+                    if (video) path = videoPath;
+                    Directory.CreateDirectory(Path.GetDirectoryName(path));
+                    var temp = path + "." + Guid.NewGuid().ToString("N") + (video ? ".mp4" : ".tmp");
+                    try
+                    {
+                        if (video)
+                        {
+                            await Task.Run(() => File.Copy(source, temp));
+                            await ValidateVideoAsync(temp);
+                            if (IsDisposed) return false;
+                        }
+                        else
+                        {
+                            using var image = Image.FromFile(source);
+                            using var bitmap = new Bitmap(image);
+                            bitmap.Save(temp, System.Drawing.Imaging.ImageFormat.Png);
+                        }
+                        _gamePage?.ReleaseCustomVideo();
+                        released = true;
+                        File.Move(temp, path, true);
+                        if (!video && File.Exists(videoPath)) File.Delete(videoPath);
+                    }
+                    finally
+                    {
+                        File.Delete(temp);
+                    }
+                }
+                if (video) _gamePage?.ReloadCustomVideo();
+                else _gamePage?.ReloadBackground();
+                ApplyGameAccentTheme();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                if (released) _gamePage?.ReloadCustomVideo();
+                LogHelper.LogError(ex, "ChangeBackground");
+                if (IsDisposed) return false;
+                System.Windows.Forms.MessageBox.Show(this, Localizer.GetRequiredString("App.GameSetting.BackgroundError"), Localizer.GetRequiredString("App.GameSetting.ChangeBackground"),
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
         }
 
         private Size GetInitialDrawerSize()
@@ -1323,6 +1459,111 @@ namespace XelLauncher.Forms
             if (!string.IsNullOrWhiteSpace(progress.CurrentFile))
                 text += Environment.NewLine + progress.CurrentFile;
             return text;
+        }
+
+        private async System.Threading.Tasks.Task UninstallAsync(AntdUI.Button button)
+        {
+            try
+            {
+                var plan = new GameUninstaller(_game.IconName, _inputPath.Text.Trim());
+                var title = Localizer.GetRequiredString("App.GameSetting.Uninstall");
+                var prompt = string.Format(Localizer.GetRequiredString("App.GameSetting.UninstallPrompt"),
+                    plan.Channels);
+                // Lay out in 96-DPI units so text measurements and control bounds scale together.
+                using var graphics = _overview.CreateGraphics();
+                float scale = graphics.DpiX / 96F;
+                var workArea = Screen.FromControl(_overview).WorkingArea;
+                float availableWidth = Math.Min(_overview.ClientSize.Width, workArea.Width) / scale;
+                float availableHeight = Math.Min(_overview.ClientSize.Height, workArea.Height) / scale;
+                // Match Overview's design size without applying monitor DPI twice.
+                float zoom = Math.Clamp(Math.Min(availableWidth / 1280F, availableHeight / 760F), 0.9F, 1.5F);
+                int Unit(int value) => (int)Math.Round(value * zoom);
+                int dialogWidth = Math.Min(Unit(560), Math.Max(320, (int)availableWidth - Unit(48)));
+                int margin = Unit(dialogWidth < Unit(480) ? 20 : 32);
+                int width = dialogWidth - 2 * margin;
+                using var dialogFont = new Font("Microsoft YaHei UI", 11F * zoom);
+                int TextHeight(string text, int space) => (int)Math.Ceiling(TextRenderer.MeasureText(
+                    graphics, text, dialogFont, new Size((int)(space * scale), int.MaxValue),
+                    TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height / scale);
+                using var panel = new UserControl
+                {
+                    Width = width + 2 * margin, Font = dialogFont,
+                    BackColor = AntdUI.Config.IsDark ? AppTheme.DarkBackground : Color.FromArgb(250, 252, 255)
+                };
+                panel.SuspendLayout();
+                DialogSection.AddHeader(panel, title, margin, width, showMark: false, titleSize: 13.5F, zoom: zoom);
+                var warning = new AntdUI.Label
+                {
+                    Text = prompt, Font = dialogFont, TextMultiLine = true,
+                    Location = new Point(margin, Unit(72)), TextAlign = ContentAlignment.MiddleLeft, Width = width,
+                    Height = TextHeight(prompt, width) + Unit(8)
+                };
+                panel.Controls.Add(warning);
+                int footer = warning.Bottom + Unit(24);
+                AntdUI.Checkbox? cleanLinks = null;
+                if (plan.Runtimes.Length > 0)
+                {
+                    var linksText = Localizer.GetRequiredString("App.GameSetting.CleanLinks");
+                    int textWidth = width - Unit(32);
+                    int rowHeight = Math.Max(Unit(36), TextHeight(linksText, textWidth) + Unit(12));
+                    cleanLinks = new AntdUI.Checkbox
+                    {
+                        AccessibleName = linksText, Font = dialogFont, Text = string.Empty,
+                        Bounds = new Rectangle(margin, warning.Bottom + Unit(8), Unit(32), rowHeight)
+                    };
+                    var caption = new AntdUI.Label
+                    {
+                        Text = linksText, Font = dialogFont, TextMultiLine = true,
+                        TextAlign = ContentAlignment.MiddleLeft,
+                        Bounds = new Rectangle(cleanLinks.Right, cleanLinks.Top, textWidth, rowHeight),
+                        ForeColor = AntdUI.Config.IsDark ? Color.FromArgb(190, 190, 190) : Color.FromArgb(80, 80, 80)
+                    };
+                    caption.Click += (_, _) => cleanLinks.Checked = !cleanLinks.Checked;
+                    panel.Controls.AddRange([cleanLinks, caption]);
+                    footer = cleanLinks.Bottom + Unit(24);
+                }
+                panel.Height = footer + Unit(DialogSection.ActionAreaHeight);
+                using var actionFont = new Font(dialogFont.FontFamily, 10F * zoom);
+                DialogSection.AddActions(panel, margin, title, actionFont, zoom);
+                panel.AutoScaleDimensions = new SizeF(96, 96);
+                panel.AutoScaleMode = AutoScaleMode.Dpi;
+                panel.ResumeLayout(true);
+                if (AntdUI.Modal.open(new AntdUI.Modal.Config(_overview, panel)
+                    {
+                        OkText = null, CancelText = null, BtnHeight = 0,
+                        MaskClosable = false, CloseIcon = false
+                    }) != DialogResult.OK) return;
+
+                try
+                {
+                    Enabled = false;
+                    button.Loading = true;
+                    await plan.ExecuteAsync(cleanLinks?.Checked == true);
+                }
+                finally
+                {
+                    if (!IsDisposed)
+                    {
+                        button.Loading = false;
+                        Enabled = true;
+                    }
+                }
+
+                _game.RootPath = _game.LocalVersion = "";
+                _game.IndependentChannelClient = false;
+                if (!IsDisposed)
+                {
+                    _suppressPathAutoSave = true;
+                    try { _inputPath.Text = ""; }
+                    finally { _suppressPathAutoSave = false; }
+                }
+                _onPathChanged?.Invoke();
+                AntdUI.Message.success(_overview, Localizer.GetRequiredString("App.GameSetting.Uninstalled"));
+            }
+            catch (Exception ex)
+            {
+                AntdUI.Message.error(_overview, ex.Message);
+            }
         }
 
         private void AutoSave(string path)

@@ -61,7 +61,7 @@ namespace XelLauncher.Forms
             if (!_fadeActive) return;
 
             _fadeProgress = Math.Max(0F, Math.Min(1F, progress));
-            Invalidate();
+            Invalidate(true);
         }
 
         public bool BeginFadeTo(Image image)
@@ -134,10 +134,32 @@ namespace XelLauncher.Forms
                 base.OnPaintBackground(pevent);
         }
 
+        internal Bitmap VideoFrame;
+        internal float VideoOpacity;
+
         protected override void OnPaint(PaintEventArgs e)
         {
             if (Image == null) return;
-            var g = e.Graphics;
+            DrawBackground(e.Graphics);
+            base.OnPaint(e);
+        }
+
+        internal Bitmap CaptureBackground()
+        {
+            if (Width <= 0 || Height <= 0) return null;
+            var frame = new Bitmap(Width, Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            using var graphics = Graphics.FromImage(frame);
+            DrawBackground(graphics);
+            return frame;
+        }
+
+        private void DrawBackground(Graphics g)
+        {
+            if (VideoFrame != null && VideoOpacity >= 1F)
+            {
+                g.DrawImage(VideoFrame, ClientRectangle);
+                return;
+            }
             EnsureRenderCache();
             g.Clear(Color.Black);
             g.CompositingQuality = CompositingQuality.HighSpeed;
@@ -147,10 +169,10 @@ namespace XelLauncher.Forms
             {
                 g.DrawImageUnscaled(_renderedFadeFromImage, 0, 0);
                 DrawRenderedImage(g, _renderedImage, _fadeProgress);
-                return;
             }
-
-            DrawRenderedImage(g, _renderedImage, 1F);
+            else DrawRenderedImage(g, _renderedImage, 1F);
+            if (VideoFrame != null)
+                DrawRenderedImage(g, VideoFrame, VideoOpacity);
         }
 
         protected override void OnSizeChanged(EventArgs e)
@@ -183,7 +205,7 @@ namespace XelLauncher.Forms
 
             _renderedImage = RenderCoverBitmap(Image);
             _renderedFadeFromImage = _fadeActive && _fadeFromImage != null
-                ? RenderCoverBitmap(_fadeFromImage)
+                ? _fadeFromImage.Size == ClientSize ? new Bitmap(_fadeFromImage) : RenderCoverBitmap(_fadeFromImage)
                 : null;
             _renderedSize = ClientSize;
             _renderCacheDirty = false;

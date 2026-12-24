@@ -45,7 +45,7 @@ public partial class GamePage
         var tokenTimer = new System.Windows.Forms.Timer { Interval = 5000 };
         tokenTimer.Tick += async (s, e) =>
         {
-            if (IsDisposed || !_gameDataPanel.Visible || !_gameDataPanel.IsExpanded) return;
+            if (IsDisposed || !IsPageActive || !_gameDataPanel.Visible || !_gameDataPanel.IsExpanded) return;
             try
             {
                 if (_gameDataTokenKey != GetDashboardTokenKey()) await RefreshGameDashboardAsync(true);

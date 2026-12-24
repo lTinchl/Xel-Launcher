@@ -5,6 +5,7 @@
 		<SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
 		<TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
 		<UseWindowsForms>true</UseWindowsForms>
+		<UseWPF>true</UseWPF>
 		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 		<ForceDesignerDpiUnaware>true</ForceDesignerDpiUnaware>
 		<AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
@@ -32,6 +33,19 @@
 
 	<ItemGroup>
 		<Compile Remove="Tests\**\*.cs" />
+		<Compile Remove="Tools\**\*.cs" />
+		<Compile Remove="extern\**\*.cs" />
+		<Compile Remove="**\obj\**\*.cs" />
+		<Compile Remove="**\bin\**\*.cs" />
+		<EmbeddedResource Remove="extern\**\*" />
+		<EmbeddedResource Remove="**\obj\**\*" />
+		<EmbeddedResource Remove="**\bin\**\*" />
+		<None Remove="extern\**\*" />
+		<None Remove="**\obj\**\*" />
+		<None Remove="**\bin\**\*" />
+		<Content Remove="extern\**\*" />
+		<Content Remove="**\obj\**\*" />
+		<Content Remove="**\bin\**\*" />
 		<Content Remove="Resources\**\*" />
 		<Content Include="Resources\**\*">
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
@@ -49,8 +63,18 @@
 		</Content>
 	</ItemGroup>
 
+	<PropertyGroup>
+		<HypergryphPluginRoot Condition="'$(HypergryphPluginRoot)' == ''">$(MSBuildThisFileDirectory)extern\Hi3Helper.Plugin.Hypergryph</HypergryphPluginRoot>
+		<HypergryphSevenZipDll>$(HypergryphPluginRoot)\SevenZipExtractor\SevenZipExtractor\Lib\7z.dll</HypergryphSevenZipDll>
+	</PropertyGroup>
+
+	<Target Name="EnsureHypergryphPlugin" BeforeTargets="CollectPackageReferences;ResolveProjectReferences">
+		<Error Condition="!Exists('$(HypergryphPluginRoot)\Hi3Helper.Plugin.Core\Hi3Helper.Plugin.Core.csproj') or !Exists('$(HypergryphSevenZipDll)')"
+		       Text="Hi3Helper.Plugin.Hypergryph is not initialized (or 7z.dll is missing). From the repository root run: git submodule update --init --recursive" />
+	</Target>
+
 	<ItemGroup>
-		<Content Include="H:\Vs Project\Hi3Helper.Plugin.Hypergryph\SevenZipExtractor\SevenZipExtractor\Lib\7z.dll">
+		<Content Include="$(HypergryphSevenZipDll)">
 			<Link>Lib\7z.dll</Link>
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 			<CopyToPublishDirectory>Always</CopyToPublishDirectory>
@@ -60,7 +84,7 @@
 
 	<Target Name="CopySevenZipNativeLibraryToPublish" AfterTargets="Publish">
 		<MakeDir Directories="$(PublishDir)Lib" />
-		<Copy SourceFiles="H:\Vs Project\Hi3Helper.Plugin.Hypergryph\SevenZipExtractor\SevenZipExtractor\Lib\7z.dll" DestinationFiles="$(PublishDir)Lib\7z.dll" SkipUnchangedFiles="true" />
+		<Copy SourceFiles="$(HypergryphSevenZipDll)" DestinationFiles="$(PublishDir)Lib\7z.dll" SkipUnchangedFiles="true" />
 	</Target>
 
 	<ItemGroup>
@@ -76,10 +100,11 @@
 
 	<ItemGroup>
 		<PackageReference Include="AntdUI" Version="2.3.0" />
-		<ProjectReference Include="H:\Vs Project\Hi3Helper.Plugin.Hypergryph\Hi3Helper.Plugin.Arknights\Hi3Helper.Plugin.Arknights.csproj" />
-		<ProjectReference Include="H:\Vs Project\Hi3Helper.Plugin.Hypergryph\Hi3Helper.Plugin.Core\Hi3Helper.Plugin.Core.csproj" />
-		<ProjectReference Include="H:\Vs Project\Hi3Helper.Plugin.Hypergryph\Hi3Helper.Plugin.Endfield\Hi3Helper.Plugin.Endfield.csproj" />
-		<PackageReference Include="AntdUI.EmojiFluentFlat" Version="*" />
+		<ProjectReference Include="$(HypergryphPluginRoot)\Hi3Helper.Plugin.Arknights\Hi3Helper.Plugin.Arknights.csproj" />
+		<ProjectReference Include="$(HypergryphPluginRoot)\Hi3Helper.Plugin.Core\Hi3Helper.Plugin.Core.csproj" />
+		<ProjectReference Include="$(HypergryphPluginRoot)\Hi3Helper.Plugin.Endfield\Hi3Helper.Plugin.Endfield.csproj" />
+		<ProjectReference Include="$(HypergryphPluginRoot)\Hi3Helper.Hypergryph.Shared\Hi3Helper.Hypergryph.Shared.csproj" />
+		<PackageReference Include="AntdUI.EmojiFluentFlat" Version="2026.11.20" />
 	</ItemGroup>
 
 	<ItemGroup>

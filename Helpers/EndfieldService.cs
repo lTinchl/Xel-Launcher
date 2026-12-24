@@ -121,11 +121,6 @@ namespace XelLauncher.Helpers
             return local != null && remote != null && local >= remote;
         }
 
-        public async Task<string> GetClientCoverImageUrlAsync(CancellationToken ct = default)
-        {
-            return await GetClientMainBackgroundImageUrlAsync(ct).ConfigureAwait(false);
-        }
-
         public async Task<LauncherNoticeContent> GetLauncherNoticeContentAsync(CancellationToken ct = default)
         {
             if (!TryGetMediaApiConfig(_iconName, out var webApiUrl, out var appCode, out var channel,
@@ -200,7 +195,7 @@ namespace XelLauncher.Helpers
             }
         }
 
-        private async Task<string> GetClientMainBackgroundImageUrlAsync(CancellationToken ct)
+        public async Task<(string Image, string Video)?> GetClientBackgroundAsync(CancellationToken ct)
         {
             if (!TryGetMediaApiConfig(_iconName, out var webApiUrl, out var appCode, out var channel,
                     out var subChannel, out var seq, out var language))
@@ -254,10 +249,9 @@ namespace XelLauncher.Helpers
                         mainBgImage.ValueKind != JsonValueKind.Object)
                         continue;
 
-                    if (!mainBgImage.TryGetProperty("url", out var urlElement)) continue;
-
-                    var url = urlElement.GetString();
-                    if (IsLikelyImageUrl(url)) return url;
+                    var url = mainBgImage.TryGetProperty("url", out var u) && u.ValueKind == JsonValueKind.String ? u.GetString() : null;
+                    var video = mainBgImage.TryGetProperty("video_url", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+                    return (IsLikelyImageUrl(url) ? url : null, video);
                 }
             }
             catch (Exception ex)
@@ -265,7 +259,7 @@ namespace XelLauncher.Helpers
                 if (ex is OperationCanceledException)
                     return null;
 
-                LogHelper.LogError(ex, $"EndfieldService.GetClientMainBackgroundImageUrlAsync({_iconName})");
+                LogHelper.LogError(ex, $"EndfieldService.GetClientBackgroundAsync({_iconName})");
             }
 
             return null;
@@ -418,6 +412,29 @@ namespace XelLauncher.Helpers
             return false;
         }
 
+        public async Task<(long? Download, long? Reserve)> EstimateInstallAsync(string path)
+        {
+            var manager = _preset.GameManager;
+            var installer = _preset.GameInstaller;
+            if (manager == null || installer == null) return default;
+
+            manager.SetGamePath(path);
+            var token = Guid.NewGuid();
+            manager.InitAsync(in token, out var init);
+            if (await init.AsTask<int>().ConfigureAwait(false) != 0) return default;
+            // Use the installer snapshot so total and cached bytes refer to the same version.
+            if (manager is HgGameManager hg) return HgGameMaintenance.EstimatePackage(hg);
+            manager.IsGameInstalled(out bool installed);
+            var kind = installed ? GameInstallerKind.Update : GameInstallerKind.Install;
+            installer.GetGameSizeAsync(kind, in token, out var size);
+            long total = await size.AsTask<long>().ConfigureAwait(false);
+            if (total <= 0) return default;
+            installer.GetGameDownloadedSizeAsync(kind, in token, out var cached);
+            long remaining = total - Math.Clamp(await cached.AsTask<long>().ConfigureAwait(false), 0, total);
+            // Allow one package's worth of workspace for extraction or patching.
+            return (remaining, checked(remaining + total));
+        }
+
         /// <summary>
         /// 下载并安装/更新游戏。
         /// onProgress 参数：(状态, 已下载字节数, 总字节数)
@@ -543,6 +560,14 @@ namespace XelLauncher.Helpers
             var profile = ServerPayloadUpdater.GetProfile(_iconName);
             if (profile != null)
                 ServerPayloadDeployment.CleanForeignChannelFiles(profile, installPath);
+            await LegacyUpdateCleanup.AfterRepairAsync(installPath, async () =>
+            {
+                manager.InitAsync(in cancelToken, out var refresh);
+                if (await refresh.AsTask<int>().ConfigureAwait(false) != 0) return null;
+                manager.GetCurrentGameVersion(out GameVersion local);
+                manager.GetApiGameVersion(out GameVersion remote);
+                return local == remote && local != GameVersion.Empty ? local.ToString() : null;
+            }, ct).ConfigureAwait(false);
         }
 
         private static void TryCancelPluginToken(Guid cancelToken)

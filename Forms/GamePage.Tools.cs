@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -254,7 +254,7 @@ namespace XelLauncher.Forms
             };
         }
 
-        private void BuildToolSidebar()
+        private void BuildToolSidebar(bool hidden)
         {
             if (_subBtns.Count == 0 || _coverPictureBox == null) return;
 
@@ -272,7 +272,7 @@ namespace XelLauncher.Forms
             _coverPictureBox.Controls.Add(_toolSidebar);
             RebuildToolSidebar();
             _coverPictureBox.SizeChanged += (s, e) => PositionToolSidebar();
-            ApplyToolSidebarVisibility(ConfigHelper.Load().HideToolSidebar);
+            ApplyToolSidebarVisibility(hidden);
             _toolSidebar.BringToFront();
         }
 
@@ -590,6 +590,7 @@ namespace XelLauncher.Forms
         public void PrepareSwitchInStart()
         {
             if (IsDisposed) return;
+            _preferVideo = true;
             _switchAnimationVersion++;
 
             CaptureSwitchAnimationHome();
@@ -608,6 +609,7 @@ namespace XelLauncher.Forms
             CaptureSwitchAnimationHome();
             _switchAnimationActive = true;
 
+            _collapseMediaSwitch?.Invoke();
             await AnimateSwitchAsync(1F, version);
 
             if (version != _switchAnimationVersion)
@@ -621,6 +623,7 @@ namespace XelLauncher.Forms
                 _switchAnimationActive = false;
                 _switchAnimationProgress = 0F;
                 PositionGameDataPanel();
+                TryPlayPreferredVideo();
                 if (_gameInfoBadge != null && !_gameInfoBadge.IsDisposed)
                     _gameInfoBadge.SetTransitionProgress(0F);
                 return;
@@ -639,6 +642,7 @@ namespace XelLauncher.Forms
             if (!_coverFadeActive)
                 _coverPictureBox?.FinishFade();
             ApplySwitchAnimationOffset(_switchAnimationProgress);
+            TryPlayPreferredVideo();
         }
 
         public Image CloneCoverImageForTransition()
@@ -647,7 +651,7 @@ namespace XelLauncher.Forms
 
             try
             {
-                return new Bitmap(_coverImage);
+                return _coverPictureBox?.CaptureBackground() ?? new Bitmap(_coverImage);
             }
             catch
             {
@@ -658,6 +662,8 @@ namespace XelLauncher.Forms
         public bool HasSameCoverAs(GamePage other)
         {
             if (other == null) return false;
+            if (_coverFadeActive || other._coverFadeActive) return false;
+            if (_coverPictureBox?.VideoFrame != null || other._coverPictureBox?.VideoFrame != null) return false;
             if (string.IsNullOrEmpty(_coverTransitionKey) || string.IsNullOrEmpty(other._coverTransitionKey))
                 return false;
 
@@ -789,119 +795,52 @@ namespace XelLauncher.Forms
         {
             if (_coverPictureBox == null) return;
 
+            StopNoticeAnimation(false);
             _launchPanelHome = GetLaunchPanelHome();
             _noticePanelHome = GetNoticePanelHome(_launchPanelHome);
             _toolSidebarHome = GetToolSidebarHome();
         }
 
-        private Task AnimateSwitchAsync(float target, int version)
-        {
-            var tcs = new TaskCompletionSource<object>();
+        private Task AnimateSwitchAsync(float target, int version) =>
+            AnimateSwitchProgressAsync(_switchAnimationProgress, target,
+                () => version == _switchAnimationVersion, progress =>
+                {
+                    _switchAnimationProgress = progress;
+                    if (target == 0F && !_coverFadeActive)
+                        _coverPictureBox?.SetFadeProgress(1F - progress);
+                    ApplySwitchAnimationOffset(progress);
+                });
 
-            if (IsDisposed || !IsHandleCreated)
+        private async Task AnimateSwitchProgressAsync(float start, float target, Func<bool> current, Action<float> apply)
+        {
+            if (IsDisposed || !IsHandleCreated || !current()) return;
+            if (start == target)
             {
-                tcs.TrySetResult(null);
-                return tcs.Task;
+                apply(target);
+                return;
             }
 
-            // 记录动画开始瞬间的进度
-            float start = _switchAnimationProgress;
-
-            var stopwatch = Stopwatch.StartNew();
-
-            var timer = new System.Windows.Forms.Timer
+            using var clock = new AnimationFrameHelper.FrameClock(this);
+            while (true)
             {
-                Interval = Math.Max(
-                    SwitchAnimationMinFrameIntervalMs,
-                    AnimationFrameHelper.GetFrameInterval(this))
-            };
-
-            timer.Tick += (s, e) =>
-            {
-                // 当前动画已经不是最新动画
-                if (version != _switchAnimationVersion)
-                {
-                    stopwatch.Stop();
-
-                    timer.Stop();
-                    timer.Dispose();
-
-                    tcs.TrySetResult(null);
-                    return;
-                }
-
-                // 不允许继续操作 UI
-                if (IsDisposed || !IsHandleCreated)
-                {
-                    stopwatch.Stop();
-
-                    timer.Stop();
-                    timer.Dispose();
-
-                    tcs.TrySetResult(null);
-                    return;
-                }
-
-                // 计算 0 ~ 1 的时间进度
-                float elapsedProgress = Math.Min(
-                    1F,
-                    (float)stopwatch.Elapsed.TotalMilliseconds /
-                    SwitchAnimationDurationMs);
-
-                // SmoothStep 缓动
-                float easedProgress =
-                    elapsedProgress *
-                    elapsedProgress *
-                    (3F - 2F * elapsedProgress);
-
-                // 从当前起点平滑移动到 target
-                _switchAnimationProgress =
-                    start +
-                    (target - start) * easedProgress;
-
-                // 处理封面淡入
-                if (target < _switchAnimationProgress &&
-                    !_coverFadeActive)
-                {
-                    _coverPictureBox?.SetFadeProgress(
-                        1F - _switchAnimationProgress);
-                }
-
-                // 最后一帧强制对准目标值
-                // 防止浮点计算最后停在 0.001 / 0.999
-                if (elapsedProgress >= 1F)
-                {
-                    _switchAnimationProgress = target;
-
-                    if (target <= 0F && !_coverFadeActive)
-                        _coverPictureBox?.SetFadeProgress(1F);
-                }
-
-                // 真正修改控件位置
-                ApplySwitchAnimationOffset(
-                    _switchAnimationProgress);
-
-                // 动画结束
-                if (elapsedProgress >= 1F)
-                {
-                    stopwatch.Stop();
-
-                    timer.Stop();
-                    timer.Dispose();
-
-                    tcs.TrySetResult(null);
-                }
-            };
-
-            timer.Start();
-
-            return tcs.Task;
+                await clock.NextAsync();
+                if (IsDisposed || !IsHandleCreated || !current()) return;
+                float t = Math.Min(1F, (float)clock.ElapsedMs / SwitchAnimationDurationMs);
+                float eased = t * t * (3F - 2F * t);
+                apply(t >= 1F ? target : start + (target - start) * eased);
+                // Flush pending paint work before posting another high-priority UI callback.
+                _coverPictureBox?.Update();
+                if (t >= 1F) return;
+            }
         }
 
         private void ApplySwitchAnimationOffset(float progress)
         {
-            int verticalOffset = (int)Math.Round(Math.Max(LogicalToDeviceUnits(180), Height / 4F) * progress);
-            int horizontalOffset = (int)Math.Round(Math.Max(LogicalToDeviceUnits(120), Width / 5F) * progress);
+            if (_coverPictureBox == null) return;
+            var size = _coverPictureBox.ClientSize;
+            int verticalOffset = (int)Math.Round((size.Height - _launchPanelHome.Y) * progress);
+            int noticeOffset = (int)Math.Round((size.Height - _noticePanelHome.Y) * progress);
+            int horizontalOffset = (int)Math.Round((size.Width - _toolSidebarHome.X) * progress);
 
             if (panelLaunch != null)
             {
@@ -912,7 +851,7 @@ namespace XelLauncher.Forms
             {
                 _noticePanel.Bounds = new Rectangle(
                     _noticePanelHome.X,
-                    _noticePanelHome.Y + verticalOffset,
+                    _noticePanelHome.Y + noticeOffset,
                     _noticePanelHome.Width,
                     _noticePanelHome.Height);
             }

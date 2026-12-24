@@ -29,9 +29,10 @@ namespace XelLauncher.Forms
             {
                 var config = ConfigHelper.Load();
                 var entry = config.Games.FirstOrDefault(game => game.IconName == _game.IconName);
-                localVersion = entry?.LocalVersion ?? "";
+                localVersion = string.IsNullOrWhiteSpace(entry?.RootPath) ? "" : entry.LocalVersion;
                 if (string.IsNullOrWhiteSpace(localVersion) &&
-                    config.GameStatusCache.TryGetValue(_game.IconName, out var cached))
+                    config.GameStatusCache.TryGetValue(_game.IconName, out var cached) &&
+                    IsSameInstallPath(cached.InstallPath, entry?.RootPath))
                 {
                     localVersion = cached.LocalVersion ?? "";
                 }

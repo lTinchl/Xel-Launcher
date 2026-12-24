@@ -22,14 +22,41 @@ namespace XelLauncher.Forms
         private Rectangle _noticeAnimationTo;
         private bool _noticeAnimationEnabled;
         private bool _noticeUserCollapsed;
+        private bool _hideGameNotices;
 
-        private void BuildCoverImage(Image initialCoverImage, string initialCoverPath)
+        internal void ApplyNoticeVisibility(bool hidden)
+        {
+            _hideGameNotices = hidden;
+            PositionNoticePanel();
+        }
+
+        private string GetDefaultCoverPath()
         {
             string imgFile = GameChannelCatalog.IsFamily(
                 _game.IconName, GameFamily.Endfield)
                 ? "End.jpg"
                 : "Arknights.jpg";
-            string fallbackPath = FindIconResourceFile(imgFile);
+            return FindIconResourceFile(imgFile);
+        }
+
+        internal void ReloadBackground()
+        {
+            var image = GameCoverCache.LoadPreferredCover(_game.IconName, out var path);
+            if (image == null)
+            {
+                path = GetDefaultCoverPath();
+                image = GameCoverCache.TryLoadImage(path);
+            }
+            ApplyCoverImage(image, path);
+            ReloadCustomVideo();
+        }
+
+        private bool HasCustomBackground =>
+            _coverTransitionKey == NormalizeCoverTransitionKey(GameCoverCache.GetCustomBackgroundPath(_game.IconName));
+
+        private void BuildCoverImage(Image initialCoverImage, string initialCoverPath)
+        {
+            string fallbackPath = GetDefaultCoverPath();
 
             var img = initialCoverImage ?? GameCoverCache.TryLoadImage(fallbackPath);
             if (img == null) return;
@@ -49,11 +76,15 @@ namespace XelLauncher.Forms
             _subBtns.Add(CreateAddCustomToolButton());
 
             Controls.Add(pb);
+            BuildMediaSwitch();
             BuildGameInfoBadge();
             _coverPictureBox.Controls.Add(panelLaunch);
-            BuildToolSidebar();
+            var preferences = ConfigHelper.Load();
+            _hideGameNotices = preferences.HideGameNotices;
+            BuildToolSidebar(preferences.HideToolSidebar);
             _noticePanel = new NoticeCarouselPanel(CreateFallbackBanners(img), CreateFallbackNotices())
             {
+                Visible = !_hideGameNotices,
                 Anchor = AnchorStyles.None,
             };
             _noticePanel.NoticeClick += NoticePanel_NoticeClick;
@@ -142,7 +173,11 @@ namespace XelLauncher.Forms
                 if (service == null) return;
 
                 LogHelper.Log($"Refreshing client cover: {_game.IconName}");
-                var imageUrl = await service.GetClientCoverImageUrlAsync(token);
+                var media = await service.GetClientBackgroundAsync(token);
+                if (token.IsCancellationRequested || IsDisposed || media == null) return;
+                SetVideoUrl(media.Value.Video);
+                GameCoverCache.SaveVideoUrl(_game.IconName, _videoUrl);
+                var imageUrl = media.Value.Image;
                 if (string.IsNullOrEmpty(imageUrl))
                 {
                     LogHelper.Log($"Client cover URL empty: {_game.IconName}");
@@ -165,7 +200,7 @@ namespace XelLauncher.Forms
                     LogHelper.Log($"Client cover cache skipped: {_game.IconName}");
                     return;
                 }
-                if (!IsHandleCreated || IsDisposed) return;
+                if (!IsHandleCreated || IsDisposed || HasCustomBackground) return;
                 if (string.Equals(imagePath, beforePath, StringComparison.OrdinalIgnoreCase) &&
                     File.Exists(imagePath) &&
                     File.GetLastWriteTimeUtc(imagePath) == beforeWrite)
@@ -173,7 +208,7 @@ namespace XelLauncher.Forms
 
                 var image = await Task.Run(() => GameCoverCache.TryLoadImage(imagePath), token);
                 if (image == null) return;
-                if (!IsHandleCreated || IsDisposed || token.IsCancellationRequested)
+                if (!IsHandleCreated || IsDisposed || token.IsCancellationRequested || HasCustomBackground)
                 {
                     image.Dispose();
                     return;
@@ -292,7 +327,7 @@ namespace XelLauncher.Forms
             if (_noticePanel == null || panelLaunch == null)
                 return;
 
-            if (!_noticePanel.HasNoticeContent)
+            if (_hideGameNotices || !_noticePanel.HasNoticeContent)
             {
                 StopNoticeAnimation(false);
                 _noticePanelHome = Rectangle.Empty;
@@ -413,7 +448,7 @@ namespace XelLauncher.Forms
 
         private Rectangle GetNoticePanelHome(Point launchPanelHome)
         {
-            if (_noticePanel == null || panelLaunch == null || !_noticePanel.HasNoticeContent)
+            if (_noticePanel == null || panelLaunch == null || _hideGameNotices || !_noticePanel.HasNoticeContent)
                 return Rectangle.Empty;
 
             int left = LogicalToDeviceUnits(28);

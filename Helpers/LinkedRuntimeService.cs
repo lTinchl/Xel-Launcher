@@ -112,6 +112,21 @@ namespace XelLauncher.Helpers
                 SanitizePathSegment(targetChannel));
         }
 
+        internal static IEnumerable<string> GetUninstallPaths(string gameId, string root)
+        {
+            var resolution = new SharedRootResolution { GameId = gameId, RootPath = root };
+            foreach (var channel in GameChannelCatalog.Channels.Where(c => c.GameId == gameId))
+            {
+                var path = GetRuntimePath(gameId, root, channel.Channel);
+                if (!Directory.Exists(path)) continue;
+                RejectReparsePoints(path);
+                var marker = TryReadMarker(path);
+                if (MarkerMatchesSharedRoot(marker, resolution) &&
+                    string.Equals(marker.TargetChannel, channel.Channel, StringComparison.OrdinalIgnoreCase))
+                    yield return path;
+            }
+        }
+
         public static bool CanCreateLinkedRuntime(
             SharedRootResolution resolution,
             out string reason)

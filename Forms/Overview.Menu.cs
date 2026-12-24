@@ -33,7 +33,10 @@ namespace XelLauncher.Forms
             cfg.ArchiveLauncherImages = setting.ArchiveLauncherImages;
             cfg.HideToolSidebar = setting.HideToolSidebar;
             cfg.ShowGameData = setting.ShowGameData;
+            setting.CopyVisibilityTo(cfg);
             ConfigHelper.Save(cfg);
+            ApplyHeaderVisibility(cfg);
+            _currentGamePage?.ApplyNoticeVisibility(cfg.HideGameNotices);
             _currentGamePage?.ApplyToolSidebarVisibility(setting.HideToolSidebar);
             _currentGamePage?.ApplyGameDataVisibility(setting.ShowGameData);
             Setting.ApplyStartWithWindows(setting.StartWithWindows);

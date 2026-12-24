@@ -261,6 +261,16 @@
   <data name="App.Game.Install.Completed" xml:space="preserve">
     <value>完成</value>
   </data>
+  <data name="App.Game.Space.Path" xml:space="preserve"><value>游戏安装路径</value></data>
+  <data name="App.Game.Space.Download" xml:space="preserve"><value>待下载大小</value></data>
+  <data name="App.Game.Space.Reserve" xml:space="preserve"><value>预计需预留空间</value></data>
+  <data name="App.Game.Space.Free" xml:space="preserve"><value>磁盘剩余空间</value></data>
+  <data name="App.Game.Space.Unknown" xml:space="preserve">
+    <value>暂时无法获取</value>
+  </data>
+  <data name="App.Game.Space.Low" xml:space="preserve">
+    <value>磁盘空间可能不足，仍要继续吗？</value>
+  </data>
   <data name="App.Game.Install.Init" xml:space="preserve">
     <value>初始化...</value>
   </data>
@@ -603,6 +613,27 @@
   <data name="App.GameSetting.EndfieldWebsite" xml:space="preserve">
     <value>Endfield 官网</value>
   </data>
+  <data name="App.GameSetting.Uninstall" xml:space="preserve">
+    <value>卸载游戏</value>
+  </data>
+  <data name="App.GameSetting.UninstallPrompt" xml:space="preserve">
+    <value>确定卸载 {0} 吗？</value>
+  </data>
+  <data name="App.GameSetting.CleanLinks" xml:space="preserve">
+    <value>同时删除硬链接运行目录及其中的所有文件</value>
+  </data>
+  <data name="App.GameSetting.CloseGame" xml:space="preserve">
+    <value>请先关闭正在运行的游戏。</value>
+  </data>
+  <data name="App.GameSetting.StopFailed" xml:space="preserve">
+    <value>无法安全停止当前任务，已取消卸载。</value>
+  </data>
+  <data name="App.GameSetting.InvalidInstall" xml:space="preserve">
+    <value>无法确认这是独立的游戏安装目录，已取消卸载。</value>
+  </data>
+  <data name="App.GameSetting.Uninstalled" xml:space="preserve">
+    <value>游戏已卸载</value>
+  </data>
   <data name="App.GameSetting.InstallPath" xml:space="preserve">
     <value>游戏安装路径</value>
   </data>
@@ -717,6 +748,12 @@
   <data name="App.Setting.CloseAfterLaunch" xml:space="preserve">
     <value>启动游戏后关闭软件</value>
   </data>
+  <data name="App.Setting.OpenArchiveFolder" xml:space="preserve">
+    <value>打开所在目录</value>
+  </data>
+  <data name="App.Setting.OpenArchiveFolderFailed" xml:space="preserve">
+    <value>无法打开背景图保存目录。</value>
+  </data>
   <data name="App.Setting.ArchiveLauncherImages" xml:space="preserve">
     <value>启动器背景图保存</value>
   </data>
@@ -728,6 +765,18 @@
   </data>
   <data name="App.Setting.MinimizeToTray" xml:space="preserve">
     <value>最小化到托盘</value>
+  </data>
+  <data name="App.GameSetting.ChangeBackground" xml:space="preserve">
+    <value>更改背景</value>
+  </data>
+  <data name="App.GameSetting.ResetBackground" xml:space="preserve">
+    <value>恢复默认背景</value>
+  </data>
+  <data name="App.GameSetting.BackgroundError" xml:space="preserve">
+    <value>无法更改背景。请确认图片或 MP4 视频可正常打开，并检查配置目录的写入权限。</value>
+  </data>
+  <data name="App.Setting.Personalization" xml:space="preserve">
+    <value>个性化</value>
   </data>
   <data name="App.Setting.Software" xml:space="preserve">
     <value>常规</value>
@@ -2844,6 +2893,10 @@
   <data name="App.Browser.OpenFailed" xml:space="preserve">
     <value>无法打开系统默认浏览器，请检查 Windows 默认应用设置。</value>
   </data>
+  <data name="App.Setting.HideGameNotices" xml:space="preserve"><value>隐藏游戏公告</value></data>
+  <data name="App.Setting.HideThemeButton" xml:space="preserve"><value>隐藏顶部主题切换胶囊</value></data>
+  <data name="App.Setting.HideLanguageButton" xml:space="preserve"><value>隐藏语言选项</value></data>
+  <data name="App.Setting.HideMoreButton" xml:space="preserve"><value>隐藏更多菜单（含关于软件）</value></data>
   <data name="App.Setting.ShowGameData" xml:space="preserve"><value>显示游戏数据面板</value></data>
   <data name="App.Game.DataDisclaimer" xml:space="preserve"><value>数据查询结果可能存在延迟，仅供参考，请以游戏内实际数据为准</value></data>
   <data name="App.Game.Dashboard.ExpandToLoad" xml:space="preserve"><value>展开以加载游戏数据</value></data>
