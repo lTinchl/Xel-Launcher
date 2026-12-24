@@ -40,7 +40,7 @@ namespace XelLauncher.Forms
             {
                 var initialCover = await System.Threading.Tasks.Task.Run(() =>
                 {
-                    var image = GameCoverCache.TryLoadCachedCover(g.IconName, out var path);
+                    var image = GameCoverCache.LoadPreferredCover(g.IconName, out var path);
                     return (Image: image, Path: path);
                 });
                 initialCoverImage = initialCover.Image;

@@ -23,13 +23,32 @@ namespace XelLauncher.Forms
         private bool _noticeAnimationEnabled;
         private bool _noticeUserCollapsed;
 
-        private void BuildCoverImage(Image initialCoverImage, string initialCoverPath)
+        private string GetDefaultCoverPath()
         {
             string imgFile = GameChannelCatalog.IsFamily(
                 _game.IconName, GameFamily.Endfield)
                 ? "End.jpg"
                 : "Arknights.jpg";
-            string fallbackPath = FindIconResourceFile(imgFile);
+            return FindIconResourceFile(imgFile);
+        }
+
+        internal void ReloadBackground()
+        {
+            var image = GameCoverCache.LoadPreferredCover(_game.IconName, out var path);
+            if (image == null)
+            {
+                path = GetDefaultCoverPath();
+                image = GameCoverCache.TryLoadImage(path);
+            }
+            ApplyCoverImage(image, path);
+        }
+
+        private bool HasCustomBackground =>
+            _coverTransitionKey == NormalizeCoverTransitionKey(GameCoverCache.GetCustomBackgroundPath(_game.IconName));
+
+        private void BuildCoverImage(Image initialCoverImage, string initialCoverPath)
+        {
+            string fallbackPath = GetDefaultCoverPath();
 
             var img = initialCoverImage ?? GameCoverCache.TryLoadImage(fallbackPath);
             if (img == null) return;
@@ -165,7 +184,7 @@ namespace XelLauncher.Forms
                     LogHelper.Log($"Client cover cache skipped: {_game.IconName}");
                     return;
                 }
-                if (!IsHandleCreated || IsDisposed) return;
+                if (!IsHandleCreated || IsDisposed || HasCustomBackground) return;
                 if (string.Equals(imagePath, beforePath, StringComparison.OrdinalIgnoreCase) &&
                     File.Exists(imagePath) &&
                     File.GetLastWriteTimeUtc(imagePath) == beforeWrite)
@@ -173,7 +192,7 @@ namespace XelLauncher.Forms
 
                 var image = await Task.Run(() => GameCoverCache.TryLoadImage(imagePath), token);
                 if (image == null) return;
-                if (!IsHandleCreated || IsDisposed || token.IsCancellationRequested)
+                if (!IsHandleCreated || IsDisposed || token.IsCancellationRequested || HasCustomBackground)
                 {
                     image.Dispose();
                     return;

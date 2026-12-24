@@ -748,6 +748,12 @@
   <data name="App.Setting.CloseAfterLaunch" xml:space="preserve">
     <value>启动游戏后关闭软件</value>
   </data>
+  <data name="App.Setting.OpenArchiveFolder" xml:space="preserve">
+    <value>打开所在目录</value>
+  </data>
+  <data name="App.Setting.OpenArchiveFolderFailed" xml:space="preserve">
+    <value>无法打开背景图保存目录。</value>
+  </data>
   <data name="App.Setting.ArchiveLauncherImages" xml:space="preserve">
     <value>启动器背景图保存</value>
   </data>
@@ -759,6 +765,15 @@
   </data>
   <data name="App.Setting.MinimizeToTray" xml:space="preserve">
     <value>最小化到托盘</value>
+  </data>
+  <data name="App.GameSetting.ChangeBackground" xml:space="preserve">
+    <value>更改背景图</value>
+  </data>
+  <data name="App.GameSetting.ResetBackground" xml:space="preserve">
+    <value>恢复默认背景图</value>
+  </data>
+  <data name="App.GameSetting.BackgroundError" xml:space="preserve">
+    <value>无法更改背景，请检查图片格式和配置目录的写入权限。</value>
   </data>
   <data name="App.Setting.Personalization" xml:space="preserve">
     <value>个性化</value>

@@ -748,6 +748,12 @@
   <data name="App.Setting.CloseAfterLaunch" xml:space="preserve">
     <value>Close after launching game</value>
   </data>
+  <data name="App.Setting.OpenArchiveFolder" xml:space="preserve">
+    <value>Open containing folder</value>
+  </data>
+  <data name="App.Setting.OpenArchiveFolderFailed" xml:space="preserve">
+    <value>Unable to open the background folder.</value>
+  </data>
   <data name="App.Setting.ArchiveLauncherImages" xml:space="preserve">
     <value>Save launcher background image</value>
   </data>
@@ -759,6 +765,15 @@
   </data>
   <data name="App.Setting.MinimizeToTray" xml:space="preserve">
     <value>Minimize to Tray</value>
+  </data>
+  <data name="App.GameSetting.ChangeBackground" xml:space="preserve">
+    <value>Change background</value>
+  </data>
+  <data name="App.GameSetting.ResetBackground" xml:space="preserve">
+    <value>Restore default background</value>
+  </data>
+  <data name="App.GameSetting.BackgroundError" xml:space="preserve">
+    <value>Could not change the background. Check the image format and write access to the configuration folder.</value>
   </data>
   <data name="App.Setting.Personalization" xml:space="preserve">
     <value>Personalization</value>

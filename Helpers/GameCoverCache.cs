@@ -61,6 +61,18 @@ namespace XelLauncher.Helpers
                 .FirstOrDefault();
         }
 
+        public static string GetCustomBackgroundPath(string iconName) =>
+            Path.Combine(ConfigHelper.ConfigDir, "CustomBackgrounds", SanitizeFileName(iconName) + ".png");
+
+        public static System.Drawing.Image LoadPreferredCover(string iconName, out string imagePath)
+        {
+            imagePath = GetCustomBackgroundPath(iconName);
+            if (File.Exists(imagePath) && TryLoadImage(imagePath) is { } custom)
+                return custom;
+
+            return TryLoadCachedCover(iconName, out imagePath);
+        }
+
         public static System.Drawing.Image TryLoadCachedCover(string iconName, out string imagePath)
         {
             imagePath = null;
@@ -562,6 +574,8 @@ namespace XelLauncher.Helpers
             return Path.Combine(ConfigHelper.ConfigDir, "GameCovers", SanitizeFileName(iconName));
         }
 
+        internal static string LauncherArchiveRoot => Path.Combine(AppContext.BaseDirectory, "img");
+
         private static void ArchiveLauncherImageIfEnabled(string iconName, string imageUrl, string sourcePath, string kind)
         {
             try
@@ -573,8 +587,7 @@ namespace XelLauncher.Helpers
                 {
                     var now = DateTime.Now;
                     var gameArchiveDir = Path.Combine(
-                        AppContext.BaseDirectory,
-                        "img",
+                        LauncherArchiveRoot,
                         NormalizeArchiveGameName(iconName));
                     var archiveDir = Path.Combine(gameArchiveDir, now.ToString("yyyy-MM-dd"));
                     Directory.CreateDirectory(archiveDir);
@@ -643,8 +656,7 @@ namespace XelLauncher.Helpers
                 lock (LauncherArchiveLock)
                 {
                     var gameArchiveDir = Path.Combine(
-                        AppContext.BaseDirectory,
-                        "img",
+                        LauncherArchiveRoot,
                         NormalizeArchiveGameName(iconName));
                     OrganizeLauncherArchiveDirectories(gameArchiveDir);
                     var visualHash = Convert.ToHexString(ComputeVisualImageHash(sourcePath))

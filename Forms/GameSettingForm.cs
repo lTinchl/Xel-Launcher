@@ -757,6 +757,39 @@ namespace XelLauncher.Forms
             Controls.Add(_inputPath);
             Controls.Add(btnBrowse);
             Controls.Add(btnOpenDir);
+
+            var changeBackground = new AntdUI.Button
+            {
+                Text = Localizer.GetRequiredString("App.GameSetting.ChangeBackground"),
+                IconSvg = "PictureOutlined", IconRatio = .58F, IconGap = .18F,
+                Size = btnBrowse.Size, Ghost = true
+            };
+            var resetBackground = new AntdUI.Button
+            {
+                Text = Localizer.GetRequiredString("App.GameSetting.ResetBackground"),
+                IconSvg = "UndoOutlined", IconRatio = .58F, IconGap = .18F,
+                Size = btnBrowse.Size, Ghost = true,
+                Visible = File.Exists(GameCoverCache.GetCustomBackgroundPath(game.IconName))
+            };
+            changeBackground.Click += (_, _) =>
+            {
+                using var dialog = new OpenFileDialog
+                {
+                    Title = changeBackground.Text, Filter = "PNG / JPEG|*.png;*.jpg;*.jpeg",
+                    RestoreDirectory = true
+                };
+                if (dialog.ShowDialog(this) != DialogResult.OK || !ChangeBackground(dialog.FileName)) return;
+                resetBackground.Visible = true;
+                ReapplyResponsiveLayout();
+            };
+            resetBackground.Click += (_, _) =>
+            {
+                if (!ChangeBackground(null)) return;
+                resetBackground.Visible = false;
+                ReapplyResponsiveLayout();
+            };
+            Controls.Add(changeBackground);
+            Controls.Add(resetBackground);
             Size = GetInitialDrawerSize();
             MinimumSize = new Size(Math.Min(320, Size.Width), Math.Min(300, Size.Height));
 
@@ -996,6 +1029,44 @@ namespace XelLauncher.Forms
                 contentPanel.HorizontalScroll.Maximum = 0;
             }
 
+        }
+
+        private bool ChangeBackground(string source)
+        {
+            var path = GameCoverCache.GetCustomBackgroundPath(_game.IconName);
+            try
+            {
+                if (source == null)
+                    File.Delete(path);
+                else
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(path));
+                    var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                    try
+                    {
+                        using (var image = Image.FromFile(source))
+                        {
+                            using var bitmap = new Bitmap(image);
+                            bitmap.Save(temp, System.Drawing.Imaging.ImageFormat.Png);
+                        }
+                        File.Move(temp, path, true);
+                    }
+                    finally
+                    {
+                        File.Delete(temp);
+                    }
+                }
+                _gamePage?.ReloadBackground();
+                ApplyGameAccentTheme();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                LogHelper.LogError(ex, "ChangeBackground");
+                System.Windows.Forms.MessageBox.Show(this, Localizer.GetRequiredString("App.GameSetting.BackgroundError"), Localizer.GetRequiredString("App.GameSetting.ChangeBackground"),
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
         }
 
         private Size GetInitialDrawerSize()
