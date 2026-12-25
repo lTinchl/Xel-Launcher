@@ -25,6 +25,7 @@ test('publish, retry, historical sync and integrity failure', async t => {
     }
     if (url.hostname === 'api.cnb.cool') {
       assert.equal(opts.headers.Authorization, 'Bearer fake');
+      assert.equal(opts.headers.Accept, 'application/vnd.cnb.api+json');
       if (path.includes('/tags/')) return release ? Response.json(release) : new Response('', { status: 404 });
       const form = JSON.parse(opts.body);
       if (path.endsWith('/releases')) {
