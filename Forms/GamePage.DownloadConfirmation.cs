@@ -12,7 +12,7 @@ public partial class GamePage
         public string SelectedPath { get; private set; }
 
         public DownloadConfirmation(string title, string path, long? download, long? reserve, long? free,
-            bool canBrowse, int availableWidth)
+            bool canBrowse, int availableWidth, int linkCount = 0)
         {
             // AntdUI scales the modal content from logical units when it opens.
             int dialogWidth = Math.Clamp(availableWidth, 340, 620);
@@ -40,7 +40,9 @@ public partial class GamePage
                     left ? ContentAlignment.MiddleLeft : ContentAlignment.MiddleCenter));
             }
 
-            AddText(Localizer.GetRequiredString("App.Game.Space.Path"),
+            AddText(linkCount > 0
+                    ? string.Format(Localizer.GetRequiredString("App.Game.Space.LinkPath"), linkCount)
+                    : Localizer.GetRequiredString("App.Game.Space.Path"),
                 new Rectangle(0, 67, width, 24), 9.5F, ink, true);
             Controls.Add(new AntdUI.Input
             {
@@ -80,8 +82,8 @@ public partial class GamePage
                             : new Rectangle(index * column, 179, column, 30),
                     bytes.HasValue ? 10F : 9F, bytes.HasValue ? color : muted);
             }
-            AddStat(0, "Download", download, ink);
-            AddStat(1, "Reserve", reserve, ink);
+            AddStat(0, linkCount > 0 ? "Shared" : "Download", download, ink);
+            AddStat(1, linkCount > 0 ? "Additional" : "Reserve", reserve, ink);
             AddStat(2, "Free", free, low ? warning : ink);
             if (low) AddText(Localizer.GetRequiredString("App.Game.Space.Low"),
                 new Rectangle(0, statsBottom + 4, width, warningHeight), 9.5F, warning);

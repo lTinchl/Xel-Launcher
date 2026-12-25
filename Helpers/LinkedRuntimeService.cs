@@ -198,7 +198,8 @@ namespace XelLauncher.Helpers
             SharedRootResolution resolution,
             Action<string> onProgress = null,
             bool operationAlreadyCoordinated = false,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            Func<string, int, long, long, bool> confirmCreation = null)
         {
             if (resolution?.Target == null ||
                 string.IsNullOrWhiteSpace(resolution.RootPath))
@@ -289,7 +290,7 @@ namespace XelLauncher.Helpers
                     var health = await InspectHealthAsync(
                             runtimePath, resolution.RootPath, marker,
                             onProgress,
-                            cancellationToken, auxiliaryCounters)
+                            cancellationToken, auxiliaryCounters, confirmCreation)
                         .ConfigureAwait(false);
                     if (auxiliaryCounters.RestoredLinks > 0)
                     {
@@ -360,6 +361,31 @@ namespace XelLauncher.Helpers
 
                 var markerMatchesIdentity = MarkerMatchesRuntimeIdentity(
                     marker, resolution);
+                if (confirmCreation != null)
+                {
+                    var plan = BuildPlan(resolution.Target, baseManifest, targetManifest);
+                    int count = 0;
+                    long shared = 0, additional = 0;
+                    foreach (var entry in plan.Files)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        var file = entry.TargetFile;
+                        if (IsPersistentPath(file.RelativePath)) continue;
+                        var destination = SafeCombine(runtimePath, file.RelativePath);
+                        if (ResolveStorageKindForSource(resolution.RootPath, entry) ==
+                            LinkedRuntimeStorageKind.HardLink)
+                        {
+                            var source = SafeCombine(resolution.RootPath, entry.BaseFile.RelativePath);
+                            if (File.Exists(destination) && IsSameFile(source, destination)) continue;
+                            count++;
+                            shared += file.Size;
+                        }
+                        else if (!File.Exists(destination) || new FileInfo(destination).Length != file.Size)
+                            additional += file.Size;
+                    }
+                    if (count > 0 && !confirmCreation(runtimePath, count, shared, additional))
+                        throw new OperationCanceledException();
+                }
                 RuntimeMarker updatedMarker;
                 ReconcileCounters counters;
                 if (Directory.Exists(runtimePath))
@@ -431,6 +457,7 @@ namespace XelLauncher.Helpers
                 LogRuntimeResult(resolution, result, "reconciled");
                 return result;
             }
+            catch (OperationCanceledException) { throw; }
             catch (Exception ex)
             {
                 MarkRuntimeFailure(resolution, runtimePath);
@@ -1425,7 +1452,8 @@ namespace XelLauncher.Helpers
             RuntimeMarker marker,
             Action<string> onProgress,
             CancellationToken cancellationToken,
-            ReconcileCounters repair = null)
+            ReconcileCounters repair = null,
+            Func<string, int, long, long, bool> confirmCreation = null)
         {
             LinkedRuntimeHealth Invalid(string reason)
             {
@@ -1502,6 +1530,14 @@ namespace XelLauncher.Helpers
                     if (!await MatchesContentAsync(source, record.Size, record.Md5,
                             null, true, cancellationToken).ConfigureAwait(false))
                         return Invalid($"Missing link and invalid source: {record.RelativePath}");
+                    if (confirmCreation != null && repair.RestoredLinks == 0)
+                    {
+                        var missing = marker.Files.Skip(index).Where(item =>
+                            !item.IsAuxiliary && item.StorageKind == LinkedRuntimeStorageKind.HardLink &&
+                            !File.Exists(SafeCombine(runtimePath, item.RelativePath))).ToArray();
+                        if (!confirmCreation(runtimePath, missing.Length, missing.Sum(item => item.Size), 0))
+                            throw new OperationCanceledException();
+                    }
                     cancellationToken.ThrowIfCancellationRequested();
                     Directory.CreateDirectory(Path.GetDirectoryName(runtimeFile)!);
                     if (!WindowsHardLink.TryCreate(runtimeFile, source, out var error))

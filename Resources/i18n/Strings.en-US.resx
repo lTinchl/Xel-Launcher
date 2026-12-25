@@ -268,6 +268,21 @@
   <data name="App.Game.Space.Unknown" xml:space="preserve">
     <value>Unavailable</value>
   </data>
+  <data name="App.Game.Space.LinkTitle" xml:space="preserve">
+    <value>Create hard links</value>
+  </data>
+  <data name="App.Game.Space.LinkPath" xml:space="preserve">
+    <value>Target folder ({0:N0} hard links)</value>
+  </data>
+  <data name="App.Game.Space.Shared" xml:space="preserve">
+    <value>Shared data</value>
+  </data>
+  <data name="App.Game.Space.Additional" xml:space="preserve">
+    <value>Est. extra space</value>
+  </data>
+  <data name="App.Game.Space.LinkCanceled" xml:space="preserve">
+    <value>Launch canceled</value>
+  </data>
   <data name="App.Game.Space.Low" xml:space="preserve">
     <value>Space may be insufficient. Continue anyway?</value>
   </data>
