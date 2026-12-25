@@ -1548,12 +1548,15 @@ namespace XelLauncher
             return key?.GetValue(AppName) != null;
         }
 
-        public static void ApplyStartWithWindows(bool enable)
+        public static void ApplyStartWithWindows(bool enable, bool refreshOnly = false)
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunKey, true);
             if (key == null) return;
             if (enable)
-                key.SetValue(AppName, System.Windows.Forms.Application.ExecutablePath);
+            {
+                if (refreshOnly && !AppPaths.Current.NeedsStartupRefresh(key.GetValue(AppName) as string, "")) return;
+                key.SetValue(AppName, $"\"{AppPaths.Current.EntryPoint}\"");
+            }
             else
                 key.DeleteValue(AppName, false);
         }

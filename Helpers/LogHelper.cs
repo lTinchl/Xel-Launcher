@@ -10,10 +10,8 @@ namespace XelLauncher.Helpers
         private static readonly List<string> _entries = new();
         public static event Action OnLog;
 
-        private static readonly string LogDir  = Path.Combine(
-            Path.GetDirectoryName(Environment.ProcessPath ?? AppContext.BaseDirectory)!, "logs");
-        private static readonly string LogFile = Path.Combine(
-            Path.GetDirectoryName(Environment.ProcessPath ?? AppContext.BaseDirectory)!, "logs", "app.log");
+        private static string LogDir => AppPaths.Current.LogDir;
+        private static string LogFile => Path.Combine(LogDir, "app.log");
         private const long MaxLogSize = 5 * 1024 * 1024; // 5 MB
         private static readonly object _fileLock = new();
 

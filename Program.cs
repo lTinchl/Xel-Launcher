@@ -104,6 +104,25 @@ namespace XelLauncher
                 : AntdUI.Localization.CurrentLanguage;
             AntdUI.Localization.Provider = new Localizer();
             AntdUI.Localization.SetLanguage(lang);
+            try
+            {
+                AppPaths.Current.Initialize();
+            }
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+            {
+                MessageBox.Show(string.Format(Localizer.GetRequiredString("App.Startup.DataInitializationFailed"), ex.Message),
+                    "XelLauncher", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            try
+            {
+                if (AppPaths.Current.InstallDir != AppPaths.Current.ProgramDir)
+                    Setting.ApplyStartWithWindows(true, refreshOnly: true);
+                if (cfg.SkylandStartupSignEnabled) SkylandAutoSignHelper.ApplyStartupRegistration(true, refreshOnly: true);
+                if (cfg.SkportStartupSignEnabled) SkportAutoSignHelper.ApplyStartupRegistration(true, refreshOnly: true);
+            }
+            catch (Exception ex) { LogHelper.LogError(ex, "Startup registration"); }
             AntdUI.Config.Theme()
                 .Dark(AppTheme.DarkBackground, AppTheme.DarkForeground)
                 .Light(AppTheme.LightBackground, AppTheme.LightForeground)

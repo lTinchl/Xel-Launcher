@@ -636,7 +636,7 @@ namespace XelLauncher.Helpers
             return Path.Combine(ConfigHelper.ConfigDir, "GameCovers", SanitizeFileName(iconName));
         }
 
-        internal static string LauncherArchiveRoot => Path.Combine(AppContext.BaseDirectory, "img");
+        internal static string LauncherArchiveRoot => AppPaths.Current.ImageDir;
 
         private static void ArchiveLauncherImageIfEnabled(string iconName, string imageUrl, string sourcePath, string kind)
         {

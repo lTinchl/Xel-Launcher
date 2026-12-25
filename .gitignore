@@ -371,6 +371,7 @@ load/
 !/Tests/XelLauncher.Tests/GlobalUsings.cs
 !/Tests/XelLauncher.Tests/LinkedRuntime*Tests.cs
 !/Tests/XelLauncher.Tests/LegacyUpdateCleanupTests.cs
+!/Tests/XelLauncher.Tests/AppPathsTests.cs
 !/Tests/EndfieldLaunch.Regression/
 
 #

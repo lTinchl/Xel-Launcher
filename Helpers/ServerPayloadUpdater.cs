@@ -172,7 +172,7 @@ namespace XelLauncher.Helpers
         public static event Action<string, bool> CurrentVersionStateChanged;
 
         public static string PayloadRoot =>
-            Path.Combine(AppContext.BaseDirectory, "load");
+            AppPaths.Current.PayloadDir;
 
         private static string StateRoot =>
             Path.Combine(PayloadRoot, ".state");

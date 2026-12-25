@@ -2940,4 +2940,8 @@
   <data name="App.Game.Dashboard.WeeklyAffairs" xml:space="preserve"><value>每周事务</value></data>
   <data name="App.Game.Dashboard.BattlePass" xml:space="preserve"><value>通行证等级</value></data>
   <data name="App.Game.Dashboard.Authority" xml:space="preserve"><value>权限等级</value></data>
+  <data name="App.Startup.DataInitializationFailed" xml:space="preserve"><value>启动器数据初始化失败，旧文件已保留。请检查磁盘空间或目录权限后重试。&#10;{0}</value></data>
+  <data name="App.Startup.MigrationLink" xml:space="preserve"><value>拒绝通过链接迁移数据：{0}</value></data>
+  <data name="App.Startup.NestedMigrationTarget" xml:space="preserve"><value>数据目录不能位于迁移源目录内：{0}</value></data>
+  <data name="App.Startup.CopyVerificationFailed" xml:space="preserve"><value>文件复制校验失败：{0}</value></data>
 </root>

@@ -64,7 +64,7 @@ namespace XelLauncher.Forms
         private AntdUI.Avatar CreateSubButton(string iconName, EventHandler clickHandler, string tip)
         {
             // Extract the large PNG frame rather than enlarging the default 32/48px resource icon.
-            var file = Path.Combine(AppContext.BaseDirectory, "Resources", "Icon", iconName + ".ico");
+            var file = Path.Combine(AppPaths.Current.ResourcesDir, "Icon", iconName + ".ico");
             var source = LauncherIcon.LoadSource(file) ?? ((Icon)Properties.Resources.ResourceManager.GetObject(iconName)).ToBitmap();
             var btn = CreateSubButton(size => CreatePaddedToolImage(source, size), clickHandler, tip);
             btn.Disposed += (s, e) => source.Dispose();
@@ -727,10 +727,10 @@ namespace XelLauncher.Forms
         {
             var candidates = new List<string>
             {
-                Path.Combine(AppContext.BaseDirectory, "Resources", "Icon", fileName),
+                Path.Combine(AppPaths.Current.ResourcesDir, "Icon", fileName),
                 Path.Combine(Application.StartupPath, "Resources", "Icon", fileName),
                 Path.Combine(Environment.CurrentDirectory, "Resources", "Icon", fileName),
-                Path.Combine(AppContext.BaseDirectory, "Resources", fileName),
+                Path.Combine(AppPaths.Current.ResourcesDir, fileName),
                 Path.Combine(Application.StartupPath, "Resources", fileName),
                 Path.Combine(Environment.CurrentDirectory, "Resources", fileName),
             };

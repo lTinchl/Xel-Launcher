@@ -2940,4 +2940,8 @@
   <data name="App.Game.Dashboard.WeeklyAffairs" xml:space="preserve"><value>Weekly Affairs</value></data>
   <data name="App.Game.Dashboard.BattlePass" xml:space="preserve"><value>Battle Pass Level</value></data>
   <data name="App.Game.Dashboard.Authority" xml:space="preserve"><value>Authority Level</value></data>
+  <data name="App.Startup.DataInitializationFailed" xml:space="preserve"><value>Could not initialize launcher data. Your original files are intact. Check disk space and folder permissions, then try again.&#10;{0}</value></data>
+  <data name="App.Startup.MigrationLink" xml:space="preserve"><value>Cannot migrate data through a link: {0}</value></data>
+  <data name="App.Startup.NestedMigrationTarget" xml:space="preserve"><value>The data folder cannot be inside the migration source folder: {0}</value></data>
+  <data name="App.Startup.CopyVerificationFailed" xml:space="preserve"><value>File verification failed after copying: {0}</value></data>
 </root>

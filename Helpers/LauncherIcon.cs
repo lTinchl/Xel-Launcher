@@ -11,7 +11,7 @@ internal static class LauncherIcon
         var file = string.Equals(key, "official", StringComparison.OrdinalIgnoreCase)
             ? "official.ico" : GameChannelCatalog.Get(key)?.IconFileName;
         if (string.IsNullOrEmpty(file)) return null;
-        var root = Path.Combine(AppContext.BaseDirectory, "Resources");
+        var root = AppPaths.Current.ResourcesDir;
         var path = Path.Combine(root, "Icon", file);
         return LoadSource(File.Exists(path) ? path : Path.Combine(root, file));
     }

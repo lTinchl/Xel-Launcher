@@ -1,7 +1,5 @@
 using Microsoft.Win32;
 using System;
-using System.Diagnostics;
-using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -82,7 +80,7 @@ namespace XelLauncher.Helpers
             progress?.Report(message);
         }
 
-        public static void ApplyStartupRegistration(bool enabled)
+        public static void ApplyStartupRegistration(bool enabled, bool refreshOnly = false)
         {
             using var key = Registry.CurrentUser.OpenSubKey(StartupRunKey, writable: true)
                 ?? Registry.CurrentUser.CreateSubKey(StartupRunKey, writable: true);
@@ -93,20 +91,12 @@ namespace XelLauncher.Helpers
                 return;
             }
 
-            var exe = Environment.ProcessPath;
-            if (string.IsNullOrWhiteSpace(exe))
-                exe = Process.GetCurrentProcess().MainModule?.FileName;
-            if (string.IsNullOrWhiteSpace(exe))
-                exe = ApplicationExecutablePath();
-
-            key.SetValue(StartupValueName, $"\"{exe}\" --skport-auto-sign");
-        }
-
-        private static string ApplicationExecutablePath()
-        {
-            var path = Process.GetCurrentProcess().MainModule?.FileName;
-            if (!string.IsNullOrWhiteSpace(path)) return path;
-            return Path.ChangeExtension(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar), ".exe");
+            var exe = AppPaths.Current.EntryPoint;
+            if (refreshOnly && !AppPaths.Current.NeedsStartupRefresh(key.GetValue(StartupValueName) as string,
+                " --skport-auto-sign")) return;
+            var command = $"\"{exe}\" --skport-auto-sign";
+            if (!string.Equals(key.GetValue(StartupValueName) as string, command, StringComparison.OrdinalIgnoreCase))
+                key.SetValue(StartupValueName, command);
         }
     }
 }

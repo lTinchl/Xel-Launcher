@@ -63,7 +63,7 @@ namespace XelLauncher.Helpers
                     systemPath.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                     throw InvalidInstall();
             }
-            if (AppContext.BaseDirectory.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            if (AppPaths.Current.IsProtected(root))
                 throw InvalidInstall();
             for (var dir = new DirectoryInfo(root); dir != null; dir = dir.Parent)
                 if (dir.Attributes.HasFlag(FileAttributes.ReparsePoint)) throw InvalidInstall();
