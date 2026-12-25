@@ -7,7 +7,7 @@ namespace XelLauncher.Helpers;
 
 internal sealed class AppPaths
 {
-    internal static AppPaths Current { get; } = new(AppContext.BaseDirectory, ConfigHelper.ConfigDir);
+    internal static AppPaths Current { get; } = new(AppContext.BaseDirectory, ConfigHelper.ProfileDir, ConfigHelper.ConfigDir);
     internal string ProgramDir { get; }
     internal string InstallDir { get; }
     internal string DataDir { get; private set; }
@@ -17,12 +17,18 @@ internal sealed class AppPaths
     internal string ResourcesDir => Path.Combine(ProgramDir, "Resources");
     internal string LibraryDir => Path.Combine(ProgramDir, "Lib");
     internal string EntryPoint => Path.Combine(InstallDir, "XelLauncher.exe");
+    internal string ToolIconDir => Path.Combine(DataDir, "ToolIcons");
+    internal string NoticeCacheDir => Path.Combine(DataDir, "Cache", "Notices");
+    internal string CoverDir => Path.Combine(DataDir, "GameCovers");
+    internal string BackgroundDir => Path.Combine(DataDir, "Backgrounds");
+    private readonly string profileDir;
     private readonly string configDir;
     private readonly string fallback;
 
-    internal AppPaths(string programDir, string configDir)
+    internal AppPaths(string programDir, string profileDir, string configDir = null)
     {
-        this.configDir = configDir;
+        this.profileDir = profileDir;
+        this.configDir = configDir ?? Path.Combine(profileDir, "Config");
         ProgramDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(programDir));
         var parent = Directory.GetParent(ProgramDir);
         InstallDir = parent != null && Path.GetFileName(ProgramDir).Equals("current", StringComparison.OrdinalIgnoreCase)
@@ -31,8 +37,56 @@ internal sealed class AppPaths
             && File.Exists(Path.Combine(parent.FullName, "XelLauncher.exe"))
             ? parent.FullName : ProgramDir;
         var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(InstallDir.ToUpperInvariant())));
-        fallback = Path.Combine(configDir, "Installations", id, "Data");
+        fallback = Path.Combine(profileDir, "Installations", id, "Data");
         DataDir = Directory.Exists(fallback) ? fallback : Path.Combine(InstallDir, "Data");
+    }
+
+    internal string ResolveSwitchPayload(ServerPayloadProfile profile)
+    {
+        if (profile.IconName.Equals("SteamEndfield", StringComparison.OrdinalIgnoreCase))
+        {
+            // Steam switching files ship with the launcher. An older Data copy may still exist.
+            string bundled = Path.Combine(ResourcesDir, "PayloadDefaults", profile.PayloadDirectoryName);
+            if (Directory.Exists(bundled)) return bundled;
+        }
+        return Path.Combine(PayloadDir, profile.PayloadDirectoryName);
+    }
+
+    internal void InitializeConfig()
+    {
+        EnsureDirectory(profileDir);
+        EnsureDirectory(configDir);
+        string marker = Path.Combine(configDir, ".profile-v1");
+        if (File.Exists(marker)) return;
+        if (!string.Equals(profileDir, configDir, StringComparison.OrdinalIgnoreCase))
+            foreach (string file in new[] { "config.json", "config.json.bak", "playtime.json" })
+                CopyLegacyFile(file, configDir);
+
+        string accounts = Path.Combine(configDir, "Accounts");
+        EnsureDirectory(accounts);
+        foreach (string folder in new[] { "AccountBackups", "EndAccountBackups", "GlobalEndAccountBackups" })
+            CopyMissing(Path.Combine(profileDir, folder), Path.Combine(accounts, folder));
+        using var complete = File.Open(marker, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite);
+    }
+
+    private void CopyLegacyFile(string file, string destination)
+    {
+        string source = Path.Combine(profileDir, file);
+        if (!File.Exists(source)) return;
+        EnsureDirectory(destination);
+        CopyFile(source, Path.Combine(destination, file));
+    }
+
+    private void InitializeAssets()
+    {
+        string marker = Path.Combine(DataDir, ".assets-v1");
+        if (File.Exists(marker)) return;
+        CopyMissing(Path.Combine(profileDir, "GameCovers"), CoverDir, NoticeCacheDir);
+        CopyMissing(Path.Combine(profileDir, "CustomBackgrounds"), BackgroundDir);
+        CopyMissing(Path.Combine(profileDir, "CustomToolIcons"), ToolIconDir);
+        CopyLegacyFile("SkylandSign.log", LogDir);
+        CopyLegacyFile("SkportSign.log", LogDir);
+        using var complete = File.Open(marker, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite);
     }
 
     internal void Initialize()
@@ -49,6 +103,7 @@ internal sealed class AppPaths
             EnsureDirectory(DataDir);
         }
 
+        InitializeAssets();
         string marker = Path.Combine(DataDir, ".migration-v1");
         if (File.Exists(marker)) return;
         foreach (string name in new[] { "load", "img", "logs" })
@@ -101,7 +156,7 @@ internal sealed class AppPaths
         RejectLink(path);
     }
 
-    private static void CopyMissing(string source, string target)
+    private static void CopyMissing(string source, string target, string noticeCache = null)
     {
         if (!Directory.Exists(source)) return;
         if (Path.GetFullPath(target).StartsWith(Path.GetFullPath(source) + Path.DirectorySeparatorChar,
@@ -115,7 +170,13 @@ internal sealed class AppPaths
             if (name == ".staging") continue;
             RejectLink(entry);
             string dest = Path.Combine(target, name);
-            if (Directory.Exists(entry)) CopyMissing(entry, dest);
+            if (Directory.Exists(entry))
+                CopyMissing(entry, dest, noticeCache == null ? null : Path.Combine(noticeCache, name));
+            else if (noticeCache != null && (name == "launcher-notice.json" || name.StartsWith("notice-banner-", StringComparison.Ordinal)))
+            {
+                EnsureDirectory(noticeCache);
+                CopyFile(entry, Path.Combine(noticeCache, name));
+            }
             else CopyFile(entry, dest);
         }
     }
@@ -156,7 +217,7 @@ internal sealed class AppPaths
                 StringComparison.OrdinalIgnoreCase);
         root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
         return Inside(InstallDir, root) || Inside(root, ProgramDir) && InstallDir != ProgramDir ||
-            Inside(root, DataDir) || Inside(DataDir, root) || Inside(root, configDir) || Inside(configDir, root) ||
+            Inside(root, DataDir) || Inside(DataDir, root) || Inside(root, profileDir) || Inside(profileDir, root) ||
             Inside(root, ResourcesDir) || Inside(root, LibraryDir) || Inside(root, Path.Combine(InstallDir, "packages"));
     }
 }

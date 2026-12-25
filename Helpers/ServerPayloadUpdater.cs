@@ -165,7 +165,7 @@ namespace XelLauncher.Helpers
 
         public static IReadOnlyList<ServerPayloadProfile> Profiles => ProfileList;
 
-        // Temporarily exclude Steam from resource updates while retaining its local payload for switching.
+        // Steam switching files are updated by launcher releases only.
         public static bool IsUpdateSupported(string iconName) =>
             !string.Equals(iconName, "SteamEndfield", StringComparison.OrdinalIgnoreCase);
 
@@ -257,7 +257,7 @@ namespace XelLauncher.Helpers
             var profile = GetProfile(iconName);
             return profile == null
                 ? null
-                : GetPayloadDirectory(profile);
+                : AppPaths.Current.ResolveSwitchPayload(profile);
         }
 
         public static async Task<TResult> UsePayloadDirectoryAsync<TResult>(

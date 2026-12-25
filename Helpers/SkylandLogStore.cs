@@ -10,7 +10,7 @@ namespace XelLauncher.Helpers
     {
         private static readonly object SyncRoot = new object();
         private static readonly TimeSpan Retention = TimeSpan.FromDays(3);
-        private static readonly string LogFile = Path.Combine(ConfigHelper.ConfigDir, "SkylandSign.log");
+        private static string LogFile => Path.Combine(AppPaths.Current.LogDir, "SkylandSign.log");
         private const string TimestampFormat = "yyyy-MM-dd HH:mm:ss";
 
         public static string[] LoadRecent()
@@ -27,7 +27,7 @@ namespace XelLauncher.Helpers
             var line = $"[{DateTime.Now.ToString(TimestampFormat, CultureInfo.InvariantCulture)}] {message}";
             lock (SyncRoot)
             {
-                Directory.CreateDirectory(ConfigHelper.ConfigDir);
+                Directory.CreateDirectory(AppPaths.Current.LogDir);
                 TrimLocked();
                 File.AppendAllText(LogFile, line + Environment.NewLine);
             }

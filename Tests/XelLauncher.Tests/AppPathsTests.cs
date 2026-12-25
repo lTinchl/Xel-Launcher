@@ -112,5 +112,58 @@ public sealed class AppPathsTests : IDisposable
         Assert.False(paths.IsProtected(At("Games/Arknights")));
     }
 
+    [Fact]
+    public void MigratesProfileOnceAcrossInstallationsAndKeepsAssetsLocal()
+    {
+        Write("profile/config.json");
+        Write("profile/config.json.bak");
+        Write("profile/playtime.json");
+        Write("profile/Config/config.json", "new");
+        Write("profile/AccountBackups/user/data");
+        Write("profile/GameCovers/game/icon");
+        Write("profile/GameCovers/game/launcher-notice.json");
+        Write("profile/CustomBackgrounds/bg.png");
+        Write("profile/CustomToolIcons/tool.ico");
+        Write("profile/SkylandSign.log");
+        Write("first/Data/.migration-v1");
+        foreach (var install in new[] { "first", "second" })
+        {
+            var paths = new AppPaths(At(install), At("profile"));
+            paths.InitializeConfig();
+            paths.Initialize();
+            Assert.Equal("new", File.ReadAllText(At("profile/Config/config.json")));
+            Assert.Equal("old", File.ReadAllText(At("profile/Config/config.json.bak")));
+            Assert.True(File.Exists(At("profile/Config/Accounts/AccountBackups/user/data")));
+            Assert.True(File.Exists(At(install + "/Data/GameCovers/game/icon")));
+            Assert.True(File.Exists(At(install + "/Data/Cache/Notices/game/launcher-notice.json")));
+            Assert.True(File.Exists(At(install + "/Data/Backgrounds/bg.png")));
+            Assert.True(File.Exists(At(install + "/Data/ToolIcons/tool.ico")));
+            Assert.True(File.Exists(At(install + "/Data/logs/SkylandSign.log")));
+            Assert.Equal(install == "first", File.Exists(At("profile/Config/playtime.json")));
+            File.Delete(At("profile/Config/playtime.json"));
+        }
+        Assert.True(File.Exists(At("profile/playtime.json")));
+        var beta = new AppPaths(At("beta"), At("beta-profile"));
+        beta.InitializeConfig();
+        Assert.False(File.Exists(At("beta-profile/Config/config.json")));
+    }
+
+    [Fact]
+    public void SteamUsesCurrentReleaseEvenAfterInitialMigration()
+    {
+        var paths = Layout();
+        Write("Data/.migration-v1");
+        Write("Data/load/EndSteam/steam_appid.txt");
+        var steam = ServerPayloadUpdater.GetProfile("SteamEndfield");
+        Assert.Equal(At("Data/load/EndSteam"), paths.ResolveSwitchPayload(steam));
+        Write("current/Resources/PayloadDefaults/EndSteam/steam_appid.txt", "new");
+        Write("current/Resources/PayloadDefaults/EndGlobal/gfsdk.dll");
+        paths.Initialize();
+        Assert.Equal(At("current/Resources/PayloadDefaults/EndSteam"), paths.ResolveSwitchPayload(steam));
+        Assert.Equal(At("Data/load/EndGlobal"), paths.ResolveSwitchPayload(
+            ServerPayloadUpdater.GetProfile("GlobalEndfield")));
+        Assert.DoesNotContain(ServerPayloadUpdater.Profiles, p => p.IconName == "SteamEndfield");
+    }
+
     public void Dispose() => Directory.Delete(root, true);
 }
