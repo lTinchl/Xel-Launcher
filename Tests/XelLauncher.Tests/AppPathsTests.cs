@@ -165,5 +165,20 @@ public sealed class AppPathsTests : IDisposable
         Assert.DoesNotContain(ServerPayloadUpdater.Profiles, p => p.IconName == "SteamEndfield");
     }
 
+    [Fact]
+    public void BetaChannelSkipsStableDraftAndUnrelatedReleases()
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse("""
+            [
+              {"prerelease":false,"draft":false,"assets":[{"name":"releases.beta.json"}]},
+              {"prerelease":true,"draft":true,"assets":[{"name":"releases.beta.json"}]},
+              {"prerelease":true,"draft":false,"assets":[{"name":"releases.win.json"}]},
+              {"prerelease":true,"draft":false,"tag_name":"v0.3.7-beta.1","assets":[{"name":"releases.beta.json"}]}
+            ]
+            """);
+        Assert.True(UpdateHelper.TryFindBeta(doc.RootElement, out var match));
+        Assert.Equal("v0.3.7-beta.1", match.GetProperty("tag_name").GetString());
+    }
+
     public void Dispose() => Directory.Delete(root, true);
 }

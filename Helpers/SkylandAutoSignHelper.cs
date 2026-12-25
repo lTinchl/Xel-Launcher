@@ -17,7 +17,7 @@ namespace XelLauncher.Helpers
 
     public static class SkylandAutoSignHelper
     {
-        private const string StartupValueName = "XelLauncherSkylandAutoSign";
+        private const string StartupValueName = LauncherUpdates.AppId + "SkylandAutoSign";
         private const string StartupRunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
         public static async Task<SkylandAutoSignResult> RunIfDueAsync(

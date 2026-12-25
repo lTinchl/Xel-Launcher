@@ -164,7 +164,7 @@ namespace XelLauncher
             {
                 // Keep the named handle alive for the entire UI lifetime. Windows
                 // also closes it on a crash, allowing the next launch to proceed.
-                var mutex = new Mutex(false, @"Local\XelLauncher.SingleInstance", out var createdNew);
+                var mutex = new Mutex(false, @"Local\" + LauncherUpdates.AppId + ".SingleInstance", out var createdNew);
                 if (createdNew) return mutex;
                 mutex.Dispose();
                 return null;

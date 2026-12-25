@@ -10,8 +10,12 @@ namespace XelLauncher.Helpers
 {
     public static class UpdateHelper
     {
-        private const string ApiUrl =
-            "https://api.github.com/repos/lTinchl/Xel-Launcher/releases/latest";
+        private const string ReleasesUrl = "https://api.github.com/repos/lTinchl/Xel-Launcher/releases";
+#if XEL_BETA
+        private const string ApiUrl = ReleasesUrl;
+#else
+        private const string ApiUrl = ReleasesUrl + "/latest";
+#endif
 
         // 备用网盘链接，GitHub 下载失败时跳转
         public const string DownloadSourceGitHub = "github";
@@ -28,6 +32,23 @@ namespace XelLauncher.Helpers
         {
             Timeout = System.Threading.Timeout.InfiniteTimeSpan
         };
+
+        internal static bool TryFindBeta(JsonElement releases, out JsonElement match)
+        {
+            foreach (var release in releases.EnumerateArray())
+            {
+                if (!release.GetProperty("prerelease").GetBoolean() || release.GetProperty("draft").GetBoolean())
+                    continue;
+                foreach (var asset in release.GetProperty("assets").EnumerateArray())
+                {
+                    if (asset.GetProperty("name").GetString() != "releases.beta.json") continue;
+                    match = release;
+                    return true;
+                }
+            }
+            match = default;
+            return false;
+        }
 
         static UpdateHelper()
         {
@@ -51,10 +72,17 @@ namespace XelLauncher.Helpers
                 var json = await _client.GetStringAsync(ApiUrl);
                 using var doc = JsonDocument.Parse(json);
                 var root = doc.RootElement;
+#if XEL_BETA
+                if (!TryFindBeta(root, out var release)) return null;
+                root = release;
+#endif
 
                 
                 var tagName = root.GetProperty("tag_name").GetString() ?? "";
                 var version = tagName.TrimStart('v', 'V');
+#if XEL_BETA
+                version = version.Split('-')[0];
+#endif
                 var changelog = root.GetProperty("body").GetString() ?? "";
                 var releaseUrl = root.GetProperty("html_url").GetString() ?? "";
                 DateTimeOffset? publishedAt = null;

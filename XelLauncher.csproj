@@ -12,6 +12,7 @@
 		<AssemblyName>XelLauncher</AssemblyName>
 		<RootNamespace>XelLauncher</RootNamespace>
 		<Version>0.3.6</Version>
+		<DefineConstants Condition="'$(XelBeta)' == 'true'">$(DefineConstants);XEL_BETA</DefineConstants>
 		<DefineConstants Condition="'$(XelVelopackSmoke)' == 'true'">$(DefineConstants);XEL_VPK_SMOKE</DefineConstants>
 		<Company>XelLauncher</Company>
 		<Product>XelLauncher</Product>

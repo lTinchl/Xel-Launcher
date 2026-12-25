@@ -17,7 +17,7 @@ namespace XelLauncher.Helpers
 
     public static class SkportAutoSignHelper
     {
-        private const string StartupValueName = "XelLauncherSkportAutoSign";
+        private const string StartupValueName = LauncherUpdates.AppId + "SkportAutoSign";
         private const string StartupRunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
         public static async Task<SkportAutoSignResult> RunIfDueAsync(

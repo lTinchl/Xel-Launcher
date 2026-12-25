@@ -3,7 +3,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version,
-    [Parameter(Mandatory)][string]$OutputDirectory
+    [Parameter(Mandatory)][string]$OutputDirectory,
+    [switch]$Beta
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
@@ -17,13 +18,15 @@ if (!(Test-Path $vpk)) {
     dotnet tool install vpk --version 1.2.161 --tool-path $tools
     if ($LASTEXITCODE) { throw 'Could not install vpk' }
 }
-dotnet publish $project -c Release -r win-x64 -p:Version=$Version -p:XelVelopackSmoke=false -o $publish
+dotnet publish $project -c Release -r win-x64 -p:Version=$Version -p:XelBeta=$($Beta.IsPresent) -p:XelVelopackSmoke=false -o $publish
 if ($LASTEXITCODE) { throw 'Publish failed' }
-foreach ($file in 'XelLauncher.exe','Lib\7z.dll','Resources\Icon\icon.ico','Resources\PayloadDefaults\EndOfficial') {
+foreach ($file in 'XelLauncher.exe','Lib\7z.dll','Resources\Icon\icon.ico','Resources\PayloadDefaults\EndOfficial','Resources\PayloadDefaults\EndSteam\steam_api64.dll') {
     if (!(Test-Path -LiteralPath (Join-Path $publish $file))) { throw "Missing published resource $file" }
 }
-& $vpk pack -u XelLauncher -v $Version -p $publish -e XelLauncher.exe -o $output --runtime win-x64 --icon (Join-Path $root 'Resources\Icon\icon.ico')
+$package = if ($Beta) { @('-u','XelLauncherBeta','--channel','beta','--packTitle','XelLauncher') } else { @('-u','XelLauncher') }
+& $vpk pack @package -v $Version -p $publish -e XelLauncher.exe -o $output --runtime win-x64 --icon (Join-Path $root 'Resources\Icon\icon.ico')
 if ($LASTEXITCODE) { throw 'Packaging failed' }
+if ($Beta) { return }
 # Preserve the release attachment naming convention used by the legacy client and CNB.
 $index = Join-Path $output 'assets.win.json'
 $assets = Get-Content -LiteralPath $index -Raw | ConvertFrom-Json

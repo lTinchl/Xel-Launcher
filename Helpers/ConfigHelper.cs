@@ -288,7 +288,7 @@ namespace XelLauncher.Helpers
                 ? Path.Combine(
                     Environment.GetFolderPath(
                         Environment.SpecialFolder.LocalApplicationData),
-                    "XelLauncher")
+                    LauncherUpdates.AppId)
                 : Path.GetFullPath(overridePath);
         }
 

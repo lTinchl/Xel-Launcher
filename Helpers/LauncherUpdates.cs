@@ -9,12 +9,21 @@ namespace XelLauncher.Helpers;
 
 internal sealed class LauncherUpdates
 {
+#if XEL_BETA
+    internal const string AppId = "XelLauncherBeta";
+    internal const string DisplayName = "Xel Launcher Beta";
+    internal const bool IncludePrereleases = true;
+#else
+    internal const string AppId = "XelLauncher";
+    internal const string DisplayName = "Xel Launcher";
+    internal const bool IncludePrereleases = false;
+#endif
     private readonly UpdateManager manager;
 
     internal LauncherUpdates(IUpdateSource source) => manager = new UpdateManager(source);
 
     internal static LauncherUpdates FromGitHub() =>
-        new(new GithubSource("https://github.com/lTinchl/Xel-Launcher", null, false));
+        new(new GithubSource("https://github.com/lTinchl/Xel-Launcher", null, IncludePrereleases));
 
     internal bool Installed => manager.IsInstalled;
     internal bool Portable => manager.IsPortable;
