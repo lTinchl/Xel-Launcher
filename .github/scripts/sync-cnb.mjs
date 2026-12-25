@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 
 const repo = 'Tinch.bit/Xel-Launcher';
 const api = 'https://api.cnb.cool/' + repo + '/-/releases';
-const gh = 'https://api.github.com/repos/lTinchl/Xel-Launcher/releases';
+const gh = 'https://api.github.com/repos/lTinchl/Xel-Launcher';
 const { TAG, CNB_TOKEN, GH_TOKEN } = process.env;
 
 function check(ok, message) {
@@ -95,19 +95,45 @@ async function mirror(asset, release, dir) {
   console.log('Downloading ' + name);
   const sha256 = await digest(githubUrl, size, file);
   if (asset.digest) check(asset.digest === 'sha256:' + sha256, 'GitHub digest mismatch');
+  const cnbUrl = await uploadVerified(release, name, await openAsBlob(file), sha256);
+  return { fileName: name, size, sha256, githubUrl, cnbUrl };
+}
+
+async function uploadVerified(release, name, blob, sha256) {
+  const size = blob.size;
   const existing = release.assets?.find(a => a.name === name || a.path === name);
   if (!existing) {
     console.log('Uploading ' + name);
     const { upload_url, verify_url } = await cnb(api + '/' + release.id + '/asset-upload-url',
       { asset_name: name, size, overwrite: false, ttl: 0 });
-    await request(upload_url, { method: 'PUT', body: await openAsBlob(file), redirect: 'error' });
+    await request(upload_url, { method: 'PUT', body: blob, redirect: 'error' });
     check(verify_url?.includes('/asset-upload-confirmation/'), 'Missing upload confirmation URL');
     await cnb(verify_url, {});
   }
   const cnbUrl = 'https://cnb.cool/' + repo + '/-/releases/download/' + TAG + '/' + name;
   console.log('Checking public download ' + name);
   check(await digest(cnbUrl, size) === sha256, 'CNB digest mismatch, refusing to update latest.json');
-  return { fileName: name, size, sha256, githubUrl, cnbUrl };
+  return cnbUrl;
+}
+
+async function publishEvidence(release, assets, commit) {
+  const version = TAG.slice(1);
+  const packages = Object.values(assets);
+  // Only include data stable across retries, including historical backfills.
+  const evidence = {
+    schema: 1, product: 'XelLauncher', version,
+    sourceRepository: 'https://github.com/lTinchl/Xel-Launcher',
+    sourceTag: TAG, sourceCommit: commit,
+    assets: Object.fromEntries(Object.entries(assets).map(([key, a]) =>
+      [key, { fileName: a.fileName, bytes: a.size, sha256: a.sha256 }]))
+  };
+  const json = JSON.stringify(evidence, null, 2) + '\n';
+  const hash = text => createHash('sha256').update(text).digest('hex');
+  const name = 'release-provenance.json';
+  await uploadVerified(release, name, new Blob([json]), hash(json));
+  const sums = [...packages, { fileName: name, sha256: hash(json) }]
+    .map(a => a.sha256 + '  ' + a.fileName + '\n').join('');
+  await uploadVerified(release, 'SHA256SUMS-stable-' + version + '.txt', new Blob([sums]), hash(sums));
 }
 
 async function publish(manifest, dir) {
@@ -131,15 +157,18 @@ async function publish(manifest, dir) {
   git('-C', 'manifest', 'add', 'latest.json');
   git('-C', 'manifest', '-c', 'user.name=Tinch', '-c', 'user.email=tinch@users.invalid',
     'commit', '-m', 'chore: publish ' + TAG + ' update manifest');
-  if ((await github('/latest')).tag_name === TAG) git('-C', 'manifest', 'push', 'origin', 'HEAD:main');
+  if ((await github('/releases/latest')).tag_name === TAG) git('-C', 'manifest', 'push', 'origin', 'HEAD:main');
 }
 
 export async function main(writeManifest = publish) {
   check(CNB_TOKEN && GH_TOKEN, 'Missing CNB_TOKEN or GH_TOKEN');
   check(/^v\d+\.\d+\.\d+(\.\d+)?$/.test(TAG), 'Expected tag like v0.3.6');
-  const source = await github('/tags/' + TAG);
+  check(/^[!-~]+$/.test(CNB_TOKEN), 'CNB_TOKEN must contain only the raw token, without spaces or labels');
+  const source = await github('/releases/tags/' + TAG);
   const [setup, portable] = packages(source, TAG);
-  const latest = (await github('/latest')).tag_name === TAG;
+  const latest = (await github('/releases/latest')).tag_name === TAG;
+  const { sha } = await github('/commits/refs/tags/' + TAG);
+  check(/^[0-9a-f]{40}$/.test(sha), 'Unable to resolve release tag commit');
   const release = await cnb(api + '/tags/' + TAG, undefined, true) ?? await cnb(api, {
     tag_name: TAG, target_commitish: 'main', name: source.name || TAG,
     body: source.body || '', make_latest: String(latest), draft: false, prerelease: false
@@ -148,6 +177,7 @@ export async function main(writeManifest = publish) {
   const dir = mkdtempSync(join(tmpdir(), 'xel-sync-'));
   try {
     const assets = { setup: await mirror(setup, release, dir), portable: await mirror(portable, release, dir) };
+    await publishEvidence(release, assets, sha);
     if (latest) await writeManifest({ schema: 1, product: 'XelLauncher', version: TAG.slice(1),
       releaseNotes: source.body || '', mandatory: false, assets }, dir);
     console.log('Verified both CNB packages for ' + TAG);

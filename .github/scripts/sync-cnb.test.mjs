@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 
 Object.assign(process.env, { TAG: 'v0.3.6', CNB_TOKEN: 'fake', GH_TOKEN: 'fake-gh' });
@@ -18,9 +19,11 @@ test('rejects incomplete or pre-release packages and compares numeric versions',
 
 test('publish, retry, historical sync and integrity failure', async t => {
   let release, uploads = 0, writes = 0, latest = source.tag_name, damaged = false;
+  const files = new Map();
   t.mock.method(globalThis, 'fetch', async (url, opts) => {
     const path = url.pathname;
     if (url.hostname === 'api.github.com') {
+      if (path.endsWith('/commits/refs/tags/v0.3.6')) return Response.json({ sha: 'a'.repeat(40) });
       return Response.json(path.endsWith('/latest') ? { tag_name: latest } : source);
     }
     if (url.hostname === 'api.cnb.cool') {
@@ -33,7 +36,8 @@ test('publish, retry, historical sync and integrity failure', async t => {
         return Response.json(release, { status: 201 });
       }
       if (path.endsWith('/asset-upload-url')) {
-        return Response.json({ upload_url: 'https://storage.example/file',
+        assert.equal(form.overwrite, false);
+        return Response.json({ upload_url: 'https://storage.example/' + form.asset_name,
           verify_url: url.href.replace('asset-upload-url', 'asset-upload-confirmation/token/' + form.asset_name) });
       }
       assert.match(path, /asset-upload-confirmation/);
@@ -42,10 +46,16 @@ test('publish, retry, historical sync and integrity failure', async t => {
     }
     assert.equal(opts.headers?.Authorization, undefined);
     if (opts.method === 'PUT') {
-      assert.equal(await opts.body.text(), 'abc');
+      files.set(path.slice(1), await opts.body.text());
       uploads++;
     }
-    return new Response(damaged && url.hostname === 'cnb.cool' ? 'xyz' : 'abc');
+    if (url.hostname === 'cnb.cool') {
+      const name = path.split('/').at(-1);
+      const body = files.get(name);
+      assert.ok(body);
+      return new Response(damaged === name ? 'X' + body.slice(1) : body);
+    }
+    return new Response('abc');
   });
   const save = async manifest => {
     assert.equal(manifest.version, '0.3.6');
@@ -54,11 +64,23 @@ test('publish, retry, historical sync and integrity failure', async t => {
   };
   await main(save);
   await main(save);
-  assert.equal(uploads, 2);
+  assert.equal(uploads, 4);
+  const provenance = JSON.parse(files.get('release-provenance.json'));
+  assert.equal(provenance.sourceCommit, 'a'.repeat(40));
+  assert.equal(provenance.assets.portable.bytes, 3);
+  const sums = files.get('SHA256SUMS-stable-0.3.6.txt');
+  assert.equal(sums.trim().split('\n').length, 3);
+  for (const [name, data] of files) {
+    if (!name.endsWith('.txt')) {
+      assert.ok(sums.includes(createHash('sha256').update(data).digest('hex') + '  ' + name + '\n'));
+    }
+  }
+  release.assets.pop();
+  files.delete('SHA256SUMS-stable-0.3.6.txt');
   latest = 'v0.3.7';
   await main(save);
+  assert.equal(uploads, 5);
   latest = source.tag_name;
-  damaged = true;
-  await assert.rejects(main(save), /digest mismatch/);
+  for (damaged of files.keys()) await assert.rejects(main(save), /digest mismatch/);
   assert.equal(writes, 2);
 });
