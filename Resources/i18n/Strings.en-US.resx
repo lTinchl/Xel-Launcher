@@ -2940,8 +2940,16 @@
   <data name="App.Game.Dashboard.WeeklyAffairs" xml:space="preserve"><value>Weekly Affairs</value></data>
   <data name="App.Game.Dashboard.BattlePass" xml:space="preserve"><value>Battle Pass Level</value></data>
   <data name="App.Game.Dashboard.Authority" xml:space="preserve"><value>Authority Level</value></data>
+  <data name="App.Startup.UnsupportedWindows" xml:space="preserve"><value>XelLauncher requires Windows 10 22H2 (build 19045) or later.&#13;&#10;&#13;&#10;Please update Windows and try again.</value></data>
+  <data name="App.Startup.UnsupportedWindowsTitle" xml:space="preserve"><value>Unsupported Windows version</value></data>
+  <data name="App.Startup.AlreadyRunning" xml:space="preserve"><value>XelLauncher is already running.</value></data>
   <data name="App.Startup.DataInitializationFailed" xml:space="preserve"><value>Could not initialize launcher data. Your original files are intact. Check disk space and folder permissions, then try again.&#10;{0}</value></data>
   <data name="App.Startup.MigrationLink" xml:space="preserve"><value>Cannot migrate data through a link: {0}</value></data>
   <data name="App.Startup.NestedMigrationTarget" xml:space="preserve"><value>The data folder cannot be inside the migration source folder: {0}</value></data>
   <data name="App.Startup.CopyVerificationFailed" xml:space="preserve"><value>File verification failed after copying: {0}</value></data>
+  <data name="App.Update.WorkerActive" xml:space="preserve"><value>Update downloaded. Close Endfield, then select Update Now again.</value></data>
+  <data name="App.Update.ApplyRestart" xml:space="preserve"><value>Update and restart</value></data>
+  <data name="App.Update.SetupDownload" xml:space="preserve"><value>Download installer</value></data>
+  <data name="App.Update.ManagedPortable" xml:space="preserve"><value>Portable · Automatically selects a delta or full package</value></data>
+  <data name="App.Update.ManagedSetup" xml:space="preserve"><value>Installed · Automatically selects a delta or full package</value></data>
 </root>

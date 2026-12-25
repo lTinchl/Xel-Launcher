@@ -2940,8 +2940,16 @@
   <data name="App.Game.Dashboard.WeeklyAffairs" xml:space="preserve"><value>每周事务</value></data>
   <data name="App.Game.Dashboard.BattlePass" xml:space="preserve"><value>通行证等级</value></data>
   <data name="App.Game.Dashboard.Authority" xml:space="preserve"><value>权限等级</value></data>
+  <data name="App.Startup.UnsupportedWindows" xml:space="preserve"><value>XelLauncher 需要 Windows 10 22H2（内部版本 19045）或更高版本。&#13;&#10;&#13;&#10;请升级系统后再运行。</value></data>
+  <data name="App.Startup.UnsupportedWindowsTitle" xml:space="preserve"><value>系统版本不受支持</value></data>
+  <data name="App.Startup.AlreadyRunning" xml:space="preserve"><value>XelLauncher 已在运行，请勿重复打开。</value></data>
   <data name="App.Startup.DataInitializationFailed" xml:space="preserve"><value>启动器数据初始化失败，旧文件已保留。请检查磁盘空间或目录权限后重试。&#10;{0}</value></data>
   <data name="App.Startup.MigrationLink" xml:space="preserve"><value>拒绝通过链接迁移数据：{0}</value></data>
   <data name="App.Startup.NestedMigrationTarget" xml:space="preserve"><value>数据目录不能位于迁移源目录内：{0}</value></data>
   <data name="App.Startup.CopyVerificationFailed" xml:space="preserve"><value>文件复制校验失败：{0}</value></data>
+  <data name="App.Update.WorkerActive" xml:space="preserve"><value>更新已下载。请退出终末地后再点击“立即更新”。</value></data>
+  <data name="App.Update.ApplyRestart" xml:space="preserve"><value>更新并重启</value></data>
+  <data name="App.Update.SetupDownload" xml:space="preserve"><value>下载安装包</value></data>
+  <data name="App.Update.ManagedPortable" xml:space="preserve"><value>便携版 · 自动选择增量包或完整包</value></data>
+  <data name="App.Update.ManagedSetup" xml:space="preserve"><value>安装版 · 自动选择增量包或完整包</value></data>
 </root>
