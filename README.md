@@ -80,7 +80,7 @@ XelLauncher/
 │   └── Hi3Helper.Plugin.Hypergryph/  # 游戏下载/更新插件（Git 子模块，固定提交）
 ├── Program.cs                    # 程序入口
 ├── XelLauncher.csproj            # .NET 项目文件
-├── XelLauncher.sln               # Visual Studio 解决方案
+└── XelLauncher.sln               # Visual Studio 解决方案
 ```
 
 ## 从源码构建
