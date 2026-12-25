@@ -411,6 +411,23 @@ namespace XelLauncher.Forms
             }
         }
 
+        private bool ConfirmRuntimeCreation(string path, int count, long shared, long additional)
+        {
+            if (_overview.InvokeRequired)
+                return (bool)_overview.Invoke(() => ConfirmRuntimeCreation(path, count, shared, additional));
+
+            long? free = null;
+            try { free = new DriveInfo(Path.GetPathRoot(path)!).AvailableFreeSpace; }
+            catch (Exception ex) { LogHelper.Log($"Disk space lookup failed: {ex.Message}"); }
+            int available = Math.Min(_overview.ClientSize.Width, Screen.FromControl(_overview).WorkingArea.Width);
+            using var content = new DownloadConfirmation(Localizer.GetRequiredString("App.Game.Space.LinkTitle"),
+                path, shared, additional, free, false, available * 96 / _overview.DeviceDpi - 40, count);
+            return AntdUI.Modal.open(new AntdUI.Modal.Config(_overview, content)
+            {
+                OkText = null, CancelText = null, BtnHeight = 0, MaskClosable = false, CloseIcon = false
+            }) == DialogResult.OK;
+        }
+
         private async Task InstallOrUpdateGameAsync()
         {
             if (_checkingDownload) return;
@@ -1364,7 +1381,8 @@ namespace XelLauncher.Forms
                                                 config.Refresh();
                                             },
                                             operationAlreadyCoordinated:
-                                                callbackOperationLease != null);
+                                                callbackOperationLease != null,
+                                            confirmCreation: ConfirmRuntimeCreation);
                                     launchPath = runtime.RuntimePath;
                                 }
                                 catch (Exception runtimeError) when (
@@ -1500,6 +1518,10 @@ namespace XelLauncher.Forms
                         gameProc.Dispose();
                     else
                         _ = RestoreLauncherAfterGameExitAsync(gameProc, _overview);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        config.OK(Localizer.GetRequiredString("App.Game.Space.LinkCanceled"));
                     }
                     catch (Exception ex)
                     {
