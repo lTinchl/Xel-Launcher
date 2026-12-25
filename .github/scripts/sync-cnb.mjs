@@ -52,7 +52,11 @@ async function cnb(url, data, missing) {
   check(target.href.startsWith(api + '/') || target.href === api, 'Unexpected CNB API URL');
   const response = await request(target, {
     redirect: 'error',
-    headers: { Authorization: 'Bearer ' + CNB_TOKEN, 'Content-Type': 'application/json' },
+    headers: {
+      Authorization: 'Bearer ' + CNB_TOKEN,
+      Accept: 'application/vnd.cnb.api+json',
+      'Content-Type': 'application/json'
+    },
     method: data ? 'POST' : 'GET',
     body: JSON.stringify(data)
   }, missing);
