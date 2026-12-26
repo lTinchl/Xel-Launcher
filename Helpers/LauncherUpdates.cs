@@ -58,4 +58,10 @@ internal sealed class LauncherUpdates
         manager.ApplyUpdatesAndRestart(update);
         return true;
     }
+
+    internal void InstallOnExit(Velopack.UpdateInfo update)
+    {
+        if (EndfieldLaunchWorker.IsActive()) return;
+        manager.WaitExitThenApplyUpdates(update.TargetFullRelease, silent: true, restart: false);
+    }
 }

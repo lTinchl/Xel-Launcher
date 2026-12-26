@@ -367,6 +367,7 @@ load/
 /Tests/*
 !/Tests/XelLauncher.Tests/
 /Tests/XelLauncher.Tests/*
+!/Tests/XelLauncher.Tests/BackgroundUpdateTests.cs
 !/Tests/XelLauncher.Tests/XelLauncher.Tests.csproj
 !/Tests/XelLauncher.Tests/GlobalUsings.cs
 !/Tests/XelLauncher.Tests/LinkedRuntime*Tests.cs

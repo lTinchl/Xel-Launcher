@@ -2955,4 +2955,8 @@
   <data name="App.Update.SetupDownload" xml:space="preserve"><value>Download installer</value></data>
   <data name="App.Update.ManagedPortable" xml:space="preserve"><value>Portable · Automatically selects a delta or full package</value></data>
   <data name="App.Update.ManagedSetup" xml:space="preserve"><value>Installed · Automatically selects a delta or full package</value></data>
+  <data name="App.Update.InstallOnExit" xml:space="preserve"><value>Download updates automatically and install on exit</value></data>
+  <data name="App.Update.WaitingForExit" xml:space="preserve"><value>Update downloaded. It will be installed when you exit.</value></data>
+  <data name="App.Update.BackgroundDownload" xml:space="preserve"><value>Automatically download updates in the background</value></data>
+  <data name="App.Update.ShowSetup" xml:space="preserve"><value>Show installer</value></data>
 </root>

@@ -2955,4 +2955,8 @@
   <data name="App.Update.SetupDownload" xml:space="preserve"><value>下载安装包</value></data>
   <data name="App.Update.ManagedPortable" xml:space="preserve"><value>便携版 · 自动选择增量包或完整包</value></data>
   <data name="App.Update.ManagedSetup" xml:space="preserve"><value>安装版 · 自动选择增量包或完整包</value></data>
+  <data name="App.Update.InstallOnExit" xml:space="preserve"><value>自动下载更新，退出启动器时安装</value></data>
+  <data name="App.Update.WaitingForExit" xml:space="preserve"><value>更新已下载，退出启动器时将自动安装</value></data>
+  <data name="App.Update.BackgroundDownload" xml:space="preserve"><value>自动在后台下载更新</value></data>
+  <data name="App.Update.ShowSetup" xml:space="preserve"><value>查看安装包</value></data>
 </root>

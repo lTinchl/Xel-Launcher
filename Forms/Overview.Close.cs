@@ -167,6 +167,13 @@ namespace XelLauncher.Forms
             CloseOwnedOverlayForms();
         }
 
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            base.OnFormClosed(e);
+            if (e.CloseReason is CloseReason.UserClosing or CloseReason.ApplicationExitCall)
+                LauncherDownload.OnExit();
+        }
+
         private sealed class CloseCommandMessageFilter : IMessageFilter
         {
             private readonly Overview _overview;

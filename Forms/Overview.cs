@@ -10,6 +10,7 @@ namespace XelLauncher.Forms
 {
     public partial class Overview : AntdUI.Window
     {
+        internal Helpers.LauncherDownload LauncherDownload { get; } = new();
         private void ApplyHeaderVisibility(AppConfig cfg)
         {
             btn_mode.Visible = !cfg.HideThemeButton;
