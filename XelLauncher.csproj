@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
 		<OutputType>WinExe</OutputType>
 		<TargetFramework>net10.0-windows10.0.17763.0</TargetFramework>
@@ -11,7 +11,7 @@
 		<AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
 		<AssemblyName>XelLauncher</AssemblyName>
 		<RootNamespace>XelLauncher</RootNamespace>
-		<Version>0.3.6</Version>
+		<Version>0.3.7</Version>
 		<DefineConstants Condition="'$(XelBeta)' == 'true'">$(DefineConstants);XEL_BETA</DefineConstants>
 		<DefineConstants Condition="'$(XelVelopackSmoke)' == 'true'">$(DefineConstants);XEL_VPK_SMOKE</DefineConstants>
 		<Company>XelLauncher</Company>
