@@ -63,7 +63,7 @@ namespace XelLauncher.Models
 
     public class AppConfig
     {
-        public string UpdateDownloadSource { get; set; } = "github";
+        public string UpdateDownloadSource { get; set; } = UpdateHelper.DefaultDownloadSource;
         public List<GameEntry> Games { get; set; } =
             GameChannelCatalog.CreateDefaultGameEntries();
 

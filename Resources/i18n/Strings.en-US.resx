@@ -1451,7 +1451,10 @@
     <value>Open Download Page</value>
   </data>
   <data name="App.Update.SourceGitHub" xml:space="preserve">
-    <value>GitHub</value>
+    <value>International</value>
+  </data>
+  <data name="App.Update.SourceCnb" xml:space="preserve">
+    <value>China</value>
   </data>
   <data name="App.Update.SourceNetdisk" xml:space="preserve">
     <value>Netdisk</value>

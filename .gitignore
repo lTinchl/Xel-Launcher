@@ -372,10 +372,10 @@ load/
 !/Tests/XelLauncher.Tests/LinkedRuntime*Tests.cs
 !/Tests/XelLauncher.Tests/LegacyUpdateCleanupTests.cs
 !/Tests/XelLauncher.Tests/AppPathsTests.cs
+!/Tests/XelLauncher.Tests/CnbUpdateSourceTests.cs
 !/Tests/EndfieldLaunch.Regression/
 
 #
-/XelLauncher.iss
 /.dotnet-home
 /.buildcheck
 /Tests/EndfieldLaunch.Regression
