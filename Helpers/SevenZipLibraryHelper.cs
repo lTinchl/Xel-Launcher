@@ -12,9 +12,7 @@ namespace XelLauncher.Helpers
         {
             try
             {
-                string appDir = Path.GetDirectoryName(Environment.ProcessPath ?? AppContext.BaseDirectory)
-                    ?? AppContext.BaseDirectory;
-                string libDir = Path.Combine(appDir, "Lib");
+                string libDir = AppPaths.Current.LibraryDir;
                 string targetPath = Path.Combine(libDir, "7z.dll");
 
                 if (File.Exists(targetPath) && new FileInfo(targetPath).Length > 0)

@@ -13,9 +13,30 @@ namespace XelLauncher
 {
     static class Program
     {
+        private static bool InitializePaths()
+        {
+            try
+            {
+                AppPaths.Current.Initialize();
+                return true;
+            }
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+            {
+                MessageBox.Show(string.Format(Localizer.GetRequiredString("App.Startup.DataInitializationFailed"), ex.Message),
+                    "XelLauncher", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return false;
+            }
+        }
+
         [STAThread]
         static void Main(string[] args)
         {
+            // Handle installer hooks before singleton checks, UAC and worker commands.
+            Velopack.VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
+#if XEL_VPK_SMOKE
+            VelopackSmoke.RunAsync().GetAwaiter().GetResult();
+            return;
+#endif
             // No UI, configuration, DNS setup or elevation relaunch in the worker.
             // It must outlive the launcher window to retain Endfield's parent.
             if (args.Length > 0 && args[0] == EndfieldLaunchWorker.Command)
@@ -57,8 +78,8 @@ namespace XelLauncher
             if (!IsWindows10Version22H2OrLater())
             {
                 MessageBox.Show(
-                    "XelLauncher 需要 Windows 10 22H2（内部版本 19045）或更高版本。\r\n\r\n请升级系统后再运行。",
-                    "系统版本不受支持",
+                    Localizer.GetRequiredString("App.Startup.UnsupportedWindows"),
+                    Localizer.GetRequiredString("App.Startup.UnsupportedWindowsTitle"),
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
                 return;
@@ -93,17 +114,26 @@ namespace XelLauncher
             using var singleInstance = TryCreateSingleInstance();
             if (singleInstance == null)
             {
-                MessageBox.Show("XelLauncher 已在运行，请勿重复打开。", "XelLauncher",
+                MessageBox.Show(Localizer.GetRequiredString("App.Startup.AlreadyRunning"), "XelLauncher",
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
+            if (!InitializePaths()) return;
             var cfg = ConfigHelper.Load();
             var lang = !string.IsNullOrEmpty(cfg.Language)
                 ? cfg.Language
                 : AntdUI.Localization.CurrentLanguage;
             AntdUI.Localization.Provider = new Localizer();
             AntdUI.Localization.SetLanguage(lang);
+            try
+            {
+                if (AppPaths.Current.InstallDir != AppPaths.Current.ProgramDir)
+                    Setting.ApplyStartWithWindows(true, refreshOnly: true);
+                if (cfg.SkylandStartupSignEnabled) SkylandAutoSignHelper.ApplyStartupRegistration(true, refreshOnly: true);
+                if (cfg.SkportStartupSignEnabled) SkportAutoSignHelper.ApplyStartupRegistration(true, refreshOnly: true);
+            }
+            catch (Exception ex) { LogHelper.LogError(ex, "Startup registration"); }
             AntdUI.Config.Theme()
                 .Dark(AppTheme.DarkBackground, AppTheme.DarkForeground)
                 .Light(AppTheme.LightBackground, AppTheme.LightForeground)
@@ -133,7 +163,7 @@ namespace XelLauncher
             {
                 // Keep the named handle alive for the entire UI lifetime. Windows
                 // also closes it on a crash, allowing the next launch to proceed.
-                var mutex = new Mutex(false, @"Local\XelLauncher.SingleInstance", out var createdNew);
+                var mutex = new Mutex(false, @"Local\" + LauncherUpdates.AppId + ".SingleInstance", out var createdNew);
                 if (createdNew) return mutex;
                 mutex.Dispose();
                 return null;

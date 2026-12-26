@@ -50,12 +50,16 @@ namespace XelLauncher.Forms
             try
             {
                 await System.Threading.Tasks.Task.Delay(1500);
-                await UpdateHelper.CheckAndPersistAsync(Application.ProductVersion);
+                var source = UpdateHelper.NormalizeDownloadSource(ConfigHelper.Load().UpdateDownloadSource);
+                var state = await UpdateHelper.CheckAndPersistAsync(Application.ProductVersion, source);
                 if (IsDisposed || !IsHandleCreated) return;
+                LoadUpdateBadgeFromCache();
+                if (state?.HasUpdate == true &&
+                    await LauncherDownload.TryPrepareAsync(state, source, LauncherUpdates.FromGitHub())) return;
+                if (IsDisposed || !IsHandleCreated || LauncherDownload.Active) return;
 
                 BeginInvoke(new Action(() =>
                 {
-                    LoadUpdateBadgeFromCache();
                     ShowStartupUpdateReminderFromCache();
                 }));
             }
@@ -119,11 +123,7 @@ namespace XelLauncher.Forms
         {
             var setting = new Setting(this);
             setting.NavigateToUpdate();
-            AntdUI.Modal.open(new AntdUI.Modal.Config(this, Localizer.GetRequiredString("Setting"), setting)
-            {
-                BtnHeight = 0,
-                CloseIcon = true,
-            });
+            setting.OpenModal();
             AntdUI.Config.Animation = setting.Animation;
             AntdUI.Config.ShadowEnabled = setting.ShadowEnabled;
             AntdUI.Config.ShowInWindow = setting.ShowInWindow;

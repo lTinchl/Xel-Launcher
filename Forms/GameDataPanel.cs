@@ -326,7 +326,7 @@ internal sealed class GameDataPanel : Control
         if (icons.TryGetValue(name, out var icon)) return icon;
         try
         {
-            string path = Path.Combine(AppContext.BaseDirectory, "Resources", "Icon", name + ".svg");
+            string path = Path.Combine(AppPaths.Current.ResourcesDir, "Icon", name + ".svg");
             // AntdUI renders the named SVG color white as transparent; use its RGB equivalent.
             var svg = File.ReadAllText(path).Replace("\"white\"", "\"#FFFFFF\"");
             if (name == "annihilation")

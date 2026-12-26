@@ -8,11 +8,7 @@ namespace XelLauncher.Forms
         private void btn_setting_Click(object sender, EventArgs e)
         {
             var setting = new Setting(this);
-            AntdUI.Modal.open(new AntdUI.Modal.Config(this, Localizer.GetRequiredString("Setting"), setting)
-            {
-                BtnHeight = 0,
-                CloseIcon = true,
-            });
+            setting.OpenModal();
             AntdUI.Config.Animation = setting.Animation;
             AntdUI.Config.ShadowEnabled = setting.ShadowEnabled;
             AntdUI.Config.ShowInWindow = setting.ShowInWindow;

@@ -89,6 +89,11 @@ namespace XelLauncher.Helpers
                                 Localizer.GetRequiredString("App.Switch.NoPayload"));
                         }
 
+                        if (profile.GameFamily == GameFamily.Endfield)
+                            ServerPayloadDeployment.ValidateEndfieldVersion(profile,
+                                SharedRootManager.ReadInstalledVersion(rootPath),
+                                ServerPayloadUpdater.GetState(iconName));
+
                         onProgress(Localizer.GetRequiredString("App.Switch.Copying"));
 
                         return await ServerPayloadDeployment.DeployProfileAsync(

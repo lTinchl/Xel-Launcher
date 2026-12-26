@@ -16,6 +16,7 @@ internal static class EndfieldLauncher
         // a signed game file locally and owns its lifetime independently of the UI.
         var start = new ProcessStartInfo(Environment.ProcessPath)
         {
+            WorkingDirectory = AppPaths.Current.InstallDir,
             UseShellExecute = false,
             CreateNoWindow = true,
             WindowStyle = ProcessWindowStyle.Hidden,
@@ -23,7 +24,7 @@ internal static class EndfieldLauncher
         };
         if (string.Equals(Path.GetFileNameWithoutExtension(Environment.ProcessPath),
                 "dotnet", StringComparison.OrdinalIgnoreCase))
-            start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory,
+            start.ArgumentList.Add(Path.Combine(AppPaths.Current.ProgramDir,
                 typeof(EndfieldLauncher).Assembly.GetName().Name + ".dll"));
         start.ArgumentList.Add(EndfieldLaunchWorker.Command);
         start.ArgumentList.Add(Path.GetFullPath(gamePath));

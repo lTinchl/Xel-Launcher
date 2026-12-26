@@ -9,10 +9,20 @@ internal static class EndfieldLaunchWorker
 {
     internal const string Command = "--endfield-launch-worker";
 
+    private const string ActiveName = @"Local\XelLauncher.EndfieldWorker.Active";
+
+    internal static bool IsActive()
+    {
+        if (!System.Threading.EventWaitHandle.TryOpenExisting(ActiveName, out var handle)) return false;
+        handle.Dispose();
+        return true;
+    }
+
     internal static void Run(string[] args)
     {
         try
         {
+            using var active = new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.ManualReset, ActiveName);
             if (args.Length != 3)
                 throw new ArgumentException("终末地启动辅助进程参数无效。");
             RunGameAsync(Path.GetFullPath(args[1]), args[2], game =>

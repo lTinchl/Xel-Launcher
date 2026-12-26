@@ -1036,6 +1036,9 @@ namespace XelLauncher.Helpers
                                 "Linked Runtime 缺少目标渠道切服资源文件。");
                         }
 
+                        ServerPayloadDeployment.ValidateEndfieldVersion(
+                            resolution.Target.PayloadProfile, targetManifest.Version,
+                            ServerPayloadUpdater.GetState(resolution.Target.IconName));
                         await ServerPayloadDeployment.DeployProfileAsync(
                                 resolution.Target.PayloadProfile,
                                 payloadDirectory,

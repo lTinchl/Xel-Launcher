@@ -11,7 +11,9 @@
 		<AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
 		<AssemblyName>XelLauncher</AssemblyName>
 		<RootNamespace>XelLauncher</RootNamespace>
-		<Version>0.3.6</Version>
+		<Version>0.3.7</Version>
+		<DefineConstants Condition="'$(XelBeta)' == 'true'">$(DefineConstants);XEL_BETA</DefineConstants>
+		<DefineConstants Condition="'$(XelVelopackSmoke)' == 'true'">$(DefineConstants);XEL_VPK_SMOKE</DefineConstants>
 		<Company>XelLauncher</Company>
 		<Product>XelLauncher</Product>
 		<AssemblyCopyright>Copyright (c) 2026 XelLauncher</AssemblyCopyright>
@@ -56,7 +58,8 @@
 	</ItemGroup>
 	
 	<ItemGroup>
-		<Content Include="load\**\*">
+		<Content Include="load\**\*" Exclude="load\.staging\**\*;load\*.backup\**\*">
+			<TargetPath>Data\load\%(RecursiveDir)%(Filename)%(Extension)</TargetPath>
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 			<CopyToPublishDirectory>Always</CopyToPublishDirectory>
 			<ExcludeFromSingleFile>true</ExcludeFromSingleFile>
@@ -88,6 +91,7 @@
 	</Target>
 
 	<ItemGroup>
+		<PackageReference Include="Velopack" Version="1.2.161" />
 		<PackageReference Include="SixLabors.ImageSharp" Version="3.1.12" />
 		<PackageReference Include="VC-LTL" Version="5.3.1" />
 		<PackageReference Include="YY-Thunks" Version="1.1.9" />

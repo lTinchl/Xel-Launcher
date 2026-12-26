@@ -367,14 +367,17 @@ load/
 /Tests/*
 !/Tests/XelLauncher.Tests/
 /Tests/XelLauncher.Tests/*
+!/Tests/XelLauncher.Tests/BackgroundUpdateTests.cs
+!/Tests/XelLauncher.Tests/PayloadVersionTests.cs
 !/Tests/XelLauncher.Tests/XelLauncher.Tests.csproj
 !/Tests/XelLauncher.Tests/GlobalUsings.cs
 !/Tests/XelLauncher.Tests/LinkedRuntime*Tests.cs
 !/Tests/XelLauncher.Tests/LegacyUpdateCleanupTests.cs
+!/Tests/XelLauncher.Tests/AppPathsTests.cs
+!/Tests/XelLauncher.Tests/CnbUpdateSourceTests.cs
 !/Tests/EndfieldLaunch.Regression/
 
 #
-/XelLauncher.iss
 /.dotnet-home
 /.buildcheck
 /Tests/EndfieldLaunch.Regression

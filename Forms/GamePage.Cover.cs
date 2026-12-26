@@ -147,10 +147,10 @@ namespace XelLauncher.Forms
 
         private static string FindIconResourceFile(string fileName)
         {
-            string iconPath = Path.Combine(AppContext.BaseDirectory, "Resources", "Icon", fileName);
+            string iconPath = Path.Combine(AppPaths.Current.ResourcesDir, "Icon", fileName);
             if (File.Exists(iconPath)) return iconPath;
 
-            return Path.Combine(AppContext.BaseDirectory, "Resources", fileName);
+            return Path.Combine(AppPaths.Current.ResourcesDir, fileName);
         }
 
         private async Task RefreshRemoteCoverAsync()

@@ -28,8 +28,23 @@ namespace XelLauncher
         private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
         private UpdateInfo _updateInfo;
-        private CancellationTokenSource _downloadCts;
-        private bool _isDownloadingUpdate;
+        private readonly LauncherDownload _download;
+        private bool _isDownloadingUpdate => _download.Active;
+        private AppUpdateState _displayedUpdate;
+        private bool _showingDownload;
+
+        internal void OpenModal()
+        {
+            var modal = new AntdUI.Modal.Config(form, Localizer.GetRequiredString("Setting"), this)
+            {
+                BtnHeight = 0,
+                CloseIcon = true,
+                MaskClosable = true
+            };
+            _download.Changed += RenderDownload;
+            try { AntdUI.Modal.open(modal); }
+            finally { _download.Changed -= RenderDownload; }
+        }
         private RoundedPanel _logCard;
         private RoundedPanel _updateHeaderCard;
         private RoundedPanel _updateNotesCard;
@@ -100,13 +115,13 @@ namespace XelLauncher
             @"^https?://github\.com/[^/\s]+/[^/\s]+/(?:pull|issues)/(?<number>[0-9]+)/?(?:[?#].*)?$",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
         const string RunKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
-        const string AppName = "Xel Launcher";
+        const string AppName = LauncherUpdates.DisplayName;
         private static bool IsEnglishUi =>
             AntdUI.Localization.CurrentLanguage?.StartsWith("en", StringComparison.OrdinalIgnoreCase) == true;
         private static Color LatestVersionStaticColor =>
             AntdUI.Config.IsDark ? Color.FromArgb(210, 216, 226) : Color.FromArgb(46, 54, 66);
 
-        private int UpdateCardCompactPixelHeight => D(UpdateCardCompactHeight);
+        private int UpdateCardCompactPixelHeight => D(UpdateCardCompactHeight + 32);
         private int UpdateCardExpandedPixelHeight => D(UpdateCardExpandedHeight);
 
         private static string L(string key) =>
@@ -128,7 +143,7 @@ namespace XelLauncher
         }
 
         public bool Animation, ShadowEnabled, ShowInWindow, ScrollBarHide, TextRenderingHighQuality, MinimizeToTray, StartWithWindows, CloseAfterLaunch, HideToTrayOnLaunch, UseHardLink, CheckGameUpdates, ArchiveLauncherImages, HideToolSidebar;
-        public string UpdateDownloadSource = UpdateHelper.DownloadSourceGitHub;
+        public string UpdateDownloadSource = UpdateHelper.DefaultDownloadSource;
         private readonly Panel _dualLaunchText = new() { Dock = DockStyle.Fill };
         private readonly AntdUI.Label _dualLaunchLabel = new()
         {
@@ -148,8 +163,16 @@ namespace XelLauncher
         };
         public bool AllowDualLaunch => _dualLaunchSwitch.Checked;
 
-        public Setting(AntdUI.BaseForm _form)
+        private readonly LauncherUpdates _updates;
+        private readonly AntdUI.Checkbox _installOnExit = new();
+        private bool ManagedUpdate => _updates.Installed;
+
+        public Setting(AntdUI.BaseForm _form) : this(_form, LauncherUpdates.FromGitHub()) { }
+
+        internal Setting(AntdUI.BaseForm _form, LauncherUpdates updates)
         {
+            _updates = updates;
+            _download = (_form as Forms.Overview)?.LauncherDownload ?? new LauncherDownload();
             form = _form;
             InitializeComponent();
             _dualLaunchText.Controls.Add(_dualLaunchDescription);
@@ -211,6 +234,24 @@ namespace XelLauncher
             CheckGameUpdates = cfg.CheckGameUpdates;
             UpdateDownloadSource = UpdateHelper.NormalizeDownloadSource(cfg.UpdateDownloadSource);
             _netdiskSourceMode = UpdateHelper.IsNetdiskDownloadSource(UpdateDownloadSource);
+            _installOnExit.Checked = ManagedUpdate ? cfg.InstallLauncherUpdatesOnExit : cfg.DownloadLauncherSetupInBackground;
+            _installOnExit.CheckedChanged += async (_, _) =>
+            {
+                bool enabled = _installOnExit.Checked;
+                try
+                {
+                    ConfigHelper.Update(c =>
+                    {
+                        if (ManagedUpdate) c.InstallLauncherUpdatesOnExit = enabled;
+                        else c.DownloadLauncherSetupInBackground = enabled;
+                    });
+                    if (!enabled) _download.DisableAutomatic();
+                    RefreshUpdateDownloadSourceUi();
+                    if (enabled && !_isDownloadingUpdate) await CheckUpdateAsync();
+                }
+                catch (Exception ex) { LogHelper.LogError(ex, "Set automatic launcher updates"); }
+            };
+            RefreshUpdateDownloadSourceUi();
             _archiveLauncherImagesSwitch.Checked = ArchiveLauncherImages = cfg.ArchiveLauncherImages;
 
             switch1.CheckedChanged += (s, e) => { Animation = e.Value; };
@@ -694,6 +735,10 @@ namespace XelLauncher
             _updateHeaderCard.Controls.Add(lblLatestVersionTitle);
             _updateHeaderCard.Controls.Add(lblLatestVersion);
             _updateHeaderCard.Controls.Add(btnCheckUpdate);
+            _installOnExit.Text = L(ManagedUpdate ? "App.Update.InstallOnExit" : "App.Update.BackgroundDownload");
+            _installOnExit.ForeColor = normalText;
+            _installOnExit.Font = new Font("Microsoft YaHei UI", 9F);
+            _updateHeaderCard.Controls.Add(_installOnExit);
             _updateNotesCard.Controls.Add(txtChangelog);
             _updateNotesCard.Controls.Add(_updateChangelogScrollBar);
             _updateHeaderCard.Controls.Add(_updateNotesCard);
@@ -834,9 +879,19 @@ namespace XelLauncher
             lblCurrentVersionTitle.Visible = false;
             _updateHeaderArrow.Visible = false;
 
-            var notesTop = versionTop + D(70);
+            if (_updateDownloadSourceSelect != null)
+            {
+                var selector = _updateDownloadSourceSelect;
+                selector.Size = new Size(D(IsEnglishUi ? 142 : 115), buttonHeight);
+                selector.Location = new Point(width - margin - selector.Width, versionTop + D(6));
+                selector.BringToFront();
+            }
+
+            _installOnExit.SetBounds(margin, versionTop + D(58), contentWidth, D(26));
+            var extra = D(32);
+            var notesTop = versionTop + D(70) + extra;
             _updateNotesCard.Location = new Point(margin, notesTop);
-            _updateNotesCard.Size = new Size(Math.Max(D(120), contentWidth), stackedButton ? D(120) : D(150));
+            _updateNotesCard.Size = new Size(Math.Max(D(120), contentWidth), (stackedButton ? D(120) : D(150)) - extra);
             txtChangelog.Location = new Point(D(14), D(10));
             txtChangelog.Size = new Size(
                 Math.Max(D(80), _updateNotesCard.ClientSize.Width - D(42)),
@@ -882,28 +937,10 @@ namespace XelLauncher
                 btnCancelDownload.Size = new Size(cancelWidth, smallButtonHeight);
                 btnCancelDownload.Location = new Point(_isDownloadingUpdate ? 0 : setupWidth + portableWidth + gap * 2, D(5));
 
-                var showSourceSelect = _updateDownloadSourceSelect != null && _updateDownloadSourceSelect.Visible;
-                var showFallbackButton = btnFallback.Visible;
-                var sourceWidth = 0;
-                var sourceLeft = contentWidth;
-                if (showSourceSelect)
-                {
-                    var sourceText = string.IsNullOrWhiteSpace(_updateDownloadSourceSelect.Text)
-                        ? L("App.Setting.UpdateDownloadSource")
-                        : _updateDownloadSourceSelect.Text;
-                    sourceWidth = Math.Max(
-                        D(IsEnglishUi ? 156 : 132),
-                        TextRenderer.MeasureText(sourceText, _updateDownloadSourceSelect.Font).Width + D(38));
-                    sourceLeft = Math.Max(0, contentWidth - sourceWidth);
-                    _updateDownloadSourceSelect.Size = new Size(sourceWidth, smallButtonHeight);
-                    _updateDownloadSourceSelect.Location = new Point(sourceLeft, D(5));
-                    _updateDownloadSourceSelect.BringToFront();
-                }
-
-                var fallbackWidth = showFallbackButton
+                var fallbackWidth = btnFallback.Visible
                     ? Math.Max(D(148), TextRenderer.MeasureText(btnFallback.Text, btnFallback.Font).Width + D(34))
                     : 0;
-                if (showFallbackButton)
+                if (btnFallback.Visible)
                 {
                     btnFallback.Size = new Size(fallbackWidth, smallButtonHeight);
                     btnFallback.Location = new Point(0, D(5));
@@ -936,7 +973,7 @@ namespace XelLauncher
 
         private void ConfigureUpdateButtons(Color surface, Color border, Color normalText)
         {
-            btnDownloadSetup.Text = L("App.Update.DownloadNow");
+            btnDownloadSetup.Text = L(ManagedUpdate ? "App.Update.ApplyRestart" : "App.Update.SetupDownload");
             btnDownloadSetup.LocalizationText = null;
             btnDownloadSetup.Type = AntdUI.TTypeMini.Success;
             btnDownloadSetup.Radius = 6;
@@ -961,19 +998,6 @@ namespace XelLauncher
             btnCancelDownload.Radius = 6;
             EnsureUpdateDownloadSourceControls();
         }
-        private Panel GetUpdateButtonsPanel()
-        {
-            if (panelUpdateButtons == null) return null;
-
-            foreach (Control control in panelUpdateButtons.Controls)
-            {
-                if (control is Panel panel && panel.Name == "panelButtons")
-                    return panel;
-            }
-
-            return null;
-        }
-
         private void EnsureUpdateDownloadSourceControls()
         {
             if (_updateDownloadSourceSelect == null)
@@ -995,6 +1019,8 @@ namespace XelLauncher
                     PlaceholderText = L("App.Setting.UpdateDownloadSource"),
                 };
                 _updateDownloadSourceSelect.Items.Add(new AntdUI.SelectItem(L("App.Update.SourceGitHub"), UpdateHelper.DownloadSourceGitHub));
+                if (!LauncherUpdates.IncludePrereleases)
+                    _updateDownloadSourceSelect.Items.Add(new AntdUI.SelectItem(L("App.Update.SourceCnb"), UpdateHelper.DownloadSourceCnb));
                 _updateDownloadSourceSelect.Items.Add(new AntdUI.SelectItem(L("App.Update.SourceNetdisk"), UpdateHelper.DownloadSourceNetdisk));
                 _updateDownloadSourceSelect.SelectedValue = UpdateHelper.NormalizeDownloadSource(UpdateDownloadSource);
                 _updateDownloadSourceSelect.SelectedValueChanged += (s, e) =>
@@ -1024,15 +1050,17 @@ namespace XelLauncher
                 {
                     SetUpdateDownloadSource(UpdateHelper.DownloadSourceGitHub, persist: true);
                 });
+                if (!LauncherUpdates.IncludePrereleases)
+                    _updateDownloadSourceMenu.Items.Add(L("App.Update.SourceCnb"), null, (s, e) =>
+                        SetUpdateDownloadSource(UpdateHelper.DownloadSourceCnb, persist: true));
                 _updateDownloadSourceMenu.Items.Add(L("App.Update.SourceNetdisk"), null, (s, e) =>
                 {
                     SetUpdateDownloadSource(UpdateHelper.DownloadSourceNetdisk, persist: true);
                 });
             }
 
-            var panelButtons = GetUpdateButtonsPanel();
-            if (panelButtons != null && _updateDownloadSourceSelect.Parent == null)
-                panelButtons.Controls.Add(_updateDownloadSourceSelect);
+            if (_updateDownloadSourceSelect.Parent != _updateHeaderCard)
+                _updateHeaderCard.Controls.Add(_updateDownloadSourceSelect);
 
             if (btnFallback.ContextMenuStrip == null)
                 btnFallback.ContextMenuStrip = _updateDownloadSourceMenu;
@@ -1042,6 +1070,8 @@ namespace XelLauncher
 
         private void SetUpdateDownloadSource(string source, bool persist)
         {
+            if (_isDownloadingUpdate || !btnCheckUpdate.Enabled) return;
+            var previous = UpdateDownloadSource;
             UpdateDownloadSource = UpdateHelper.NormalizeDownloadSource(source);
             _netdiskSourceMode = UpdateHelper.IsNetdiskDownloadSource(UpdateDownloadSource);
             _showFallbackButton = false;
@@ -1050,6 +1080,8 @@ namespace XelLauncher
                 PersistUpdateDownloadSource();
 
             RefreshUpdateDownloadSourceUi();
+            if (persist && previous != UpdateDownloadSource && !_netdiskSourceMode)
+                _ = CheckUpdateAsync();
         }
 
         private void PersistUpdateDownloadSource()
@@ -1057,12 +1089,7 @@ namespace XelLauncher
             try
             {
                 var normalized = UpdateHelper.NormalizeDownloadSource(UpdateDownloadSource);
-                var cfg = ConfigHelper.Load();
-                if (string.Equals(cfg.UpdateDownloadSource, normalized, StringComparison.OrdinalIgnoreCase))
-                    return;
-
-                cfg.UpdateDownloadSource = normalized;
-                ConfigHelper.Save(cfg);
+                ConfigHelper.Update(cfg => cfg.UpdateDownloadSource = normalized);
             }
             catch (Exception ex)
             {
@@ -1072,6 +1099,15 @@ namespace XelLauncher
 
         private void RefreshUpdateDownloadSourceUi()
         {
+            _installOnExit.Enabled = !_netdiskSourceMode;
+            if (_updateInfo != null)
+                _updateNotifyOption.Text = ManagedUpdate && !_netdiskSourceMode
+                    ? L(_updates.Portable ? "App.Update.ManagedPortable" : "App.Update.ManagedSetup")
+                    : string.Format(L("App.Update.UpdateSize"), FormatReleaseSize(_updateInfo));
+            if (CurrentDownloadReady)
+                _updateNotifyOption.Text = L(ManagedUpdate ? "App.Update.WaitingForExit" : "App.Update.DownloadDone");
+            if (!ManagedUpdate)
+                btnDownloadSetup.Text = L(CurrentDownloadReady ? "App.Update.ShowSetup" : "App.Update.SetupDownload");
             if (_updateDownloadSourceSelect != null)
             {
                 _syncingDownloadSourceUi = true;
@@ -1103,7 +1139,7 @@ namespace XelLauncher
             {
                 var usePrimaryDownloads = !_netdiskSourceMode && !_showFallbackButton;
                 btnDownloadSetup.Visible = usePrimaryDownloads;
-                btnDownloadPortable.Visible = usePrimaryDownloads;
+                btnDownloadPortable.Visible = usePrimaryDownloads && !ManagedUpdate;
             }
 
             LayoutUpdateHeader();
@@ -1548,12 +1584,15 @@ namespace XelLauncher
             return key?.GetValue(AppName) != null;
         }
 
-        public static void ApplyStartWithWindows(bool enable)
+        public static void ApplyStartWithWindows(bool enable, bool refreshOnly = false)
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunKey, true);
             if (key == null) return;
             if (enable)
-                key.SetValue(AppName, System.Windows.Forms.Application.ExecutablePath);
+            {
+                if (refreshOnly && !AppPaths.Current.NeedsStartupRefresh(key.GetValue(AppName) as string, "")) return;
+                key.SetValue(AppName, $"\"{AppPaths.Current.EntryPoint}\"");
+            }
             else
                 key.DeleteValue(AppName, false);
         }
@@ -1857,11 +1896,7 @@ namespace XelLauncher
 
         private void BindUpdatePanel()
         {
-            btnCheckUpdate.Click += async (s, e) =>
-            {
-                try { await CheckUpdateAsync(); }
-                catch (Exception ex) { ShowChangelog(L("App.Update.ErrorPrefix") + ex.Message); }
-            };
+            btnCheckUpdate.Click += async (s, e) => await CheckUpdateAsync();
             btnDownloadSetup.Click += async (s, e) =>
             {
                 try { await DownloadAsync(isSetup: true); }
@@ -1876,7 +1911,7 @@ namespace XelLauncher
             {
                 btnCancelDownload.Enabled = false;
                 lblDownloadStatus.Text = L("App.Update.Canceling");
-                _downloadCts?.Cancel();
+                _download.Cancel();
             };
             btnFallback.Click += (s, e) =>
             {
@@ -1905,6 +1940,14 @@ namespace XelLauncher
 
         private void LoadUpdateFromCache()
         {
+            if (_download.Active)
+            {
+                UpdateDownloadSource = _download.Source;
+                _netdiskSourceMode = false;
+                ApplyUpdateState(_download.State);
+                RenderDownload();
+                return;
+            }
             var state = UpdateHelper.GetCachedState();
             if (state == null || string.IsNullOrWhiteSpace(state.LatestVersion))
             {
@@ -1924,14 +1967,19 @@ namespace XelLauncher
 
         private async Task CheckUpdateAsync()
         {
+            if (_isDownloadingUpdate || !btnCheckUpdate.Enabled) return;
             btnCheckUpdate.Text = L("App.Update.Checking");
 
             btnCheckUpdate.Enabled = false;
+            _updateDownloadSourceSelect.Enabled = false;
             try
             {
-                var state = await UpdateHelper.CheckAndPersistAsync(System.Windows.Forms.Application.ProductVersion);
+                var state = await UpdateHelper.CheckAndPersistAsync(System.Windows.Forms.Application.ProductVersion, UpdateDownloadSource);
+                if (IsDisposed || Disposing) return;
                 if (state == null)
                 {
+                    _updateInfo = null;
+                    StopLatestVersionColorAnimation();
                     SetUpdateHeaderTitle(L("App.Update.CheckFailedTitle"));
                     ShowChangelog(L("App.Update.CheckFailed"));
                     _hasAvailableUpdate = false;
@@ -1943,11 +1991,21 @@ namespace XelLauncher
                 }
 
                 ApplyUpdateState(state);
+                if (_installOnExit.Checked)
+                    await _download.TryPrepareAsync(state, UpdateDownloadSource, _updates);
+            }
+            catch (Exception ex)
+            {
+                if (!IsDisposed && !Disposing) ShowChangelog(L("App.Update.ErrorPrefix") + ex.Message);
             }
             finally
             {
-                btnCheckUpdate.Text    = L("App.Update.CheckUpdate");
-                btnCheckUpdate.Enabled = true;
+                if (!IsDisposed && !Disposing)
+                {
+                    btnCheckUpdate.Text = L("App.Update.CheckUpdate");
+                    btnCheckUpdate.Enabled = !_isDownloadingUpdate;
+                    _updateDownloadSourceSelect.Enabled = !_isDownloadingUpdate;
+                }
             }
         }
 
@@ -1956,10 +2014,10 @@ namespace XelLauncher
             var info = UpdateHelper.ToUpdateInfo(state);
             if (info == null) return;
 
+            _displayedUpdate = state;
             _updateInfo = info;
             lblLatestVersion.Text = "v" + info.LatestVersion;
             _updateAutoOption.Text = string.Format(L("App.Update.ReleaseDate"), FormatReleaseDate(info.PublishedAt));
-            _updateNotifyOption.Text = string.Format(L("App.Update.UpdateSize"), FormatReleaseSize(info));
 
             var currentVer = System.Windows.Forms.Application.ProductVersion;
             var hasUpdate = state.HasUpdate && UpdateHelper.IsNewer(currentVer, info.LatestVersion);
@@ -1970,7 +2028,7 @@ namespace XelLauncher
                 StartLatestVersionColorAnimation();
                 ShowChangelog(info.Changelog);
                 btnDownloadSetup.Visible = true;
-                btnDownloadPortable.Visible = true;
+                btnDownloadPortable.Visible = !ManagedUpdate;
                 _showFallbackButton = false;
                 btnCancelDownload.Visible = false;
                 btnCancelDownload.Enabled = true;
@@ -1978,7 +2036,6 @@ namespace XelLauncher
                 progressDownload.Value = 0F;
                 progressDownload.Loading = false;
                 lblDownloadStatus.Text = "";
-                _isDownloadingUpdate = false;
                 RefreshUpdateDownloadSourceUi();
                 SetUpdateCardExpanded(true, true, showButtonsWhenExpanded: true);
                 return;
@@ -1996,7 +2053,6 @@ namespace XelLauncher
             progressDownload.Value = 0F;
             progressDownload.Loading = false;
             lblDownloadStatus.Text = "";
-            _isDownloadingUpdate = false;
             RefreshUpdateDownloadSourceUi();
             SetUpdateCardExpanded(false, true);
         }
@@ -2050,10 +2106,13 @@ namespace XelLauncher
             lblLatestVersion.ForeColor = LatestVersionStaticColor;
         }
 
+        private bool CurrentDownloadReady => _download.Ready && _download.Source == UpdateDownloadSource &&
+            _download.State.LatestVersion == _updateInfo?.LatestVersion;
+
         private async Task DownloadAsync(bool isSetup)
         {
             if (_updateInfo == null) return;
-            if (_isDownloadingUpdate) return;
+            if (_isDownloadingUpdate || !btnCheckUpdate.Enabled) return;
 
             var downloadSource = UpdateHelper.NormalizeDownloadSource(UpdateDownloadSource);
             if (downloadSource == UpdateHelper.DownloadSourceNetdisk)
@@ -2064,14 +2123,20 @@ namespace XelLauncher
                 return;
             }
 
+            bool managed = isSetup && ManagedUpdate;
+            if (isSetup && !managed && CurrentDownloadReady)
+            {
+                System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{_download.SetupPath}\"");
+                return;
+            }
             string url = isSetup ? _updateInfo.SetupDownloadUrl : _updateInfo.PortableDownloadUrl;
-            if (string.IsNullOrEmpty(url))
+            if (!managed && string.IsNullOrEmpty(url))
             {
                 ShowFallback();
                 return;
             }
 
-            string destPath;
+            string destPath = null;
             if (!isSetup)
             {
                 var sfd = new System.Windows.Forms.SaveFileDialog
@@ -2085,7 +2150,7 @@ namespace XelLauncher
                 if (sfd.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
                 destPath = sfd.FileName;
             }
-            else
+            else if (!managed)
             {
                 var tmpDir = Path.Combine(Path.GetTempPath(), "XelLauncher_Update");
                 destPath = Path.Combine(tmpDir,
@@ -2093,102 +2158,36 @@ namespace XelLauncher
                 Directory.CreateDirectory(tmpDir);
             }
 
-            btnDownloadSetup.Enabled    = false;
-            btnDownloadPortable.Enabled = false;
-            btnDownloadSetup.Visible    = false;
-            btnDownloadPortable.Visible = false;
-            btnFallback.Visible         = false;
-            btnCancelDownload.Enabled   = true;
-            btnCancelDownload.Visible   = true;
-            progressDownload.Visible    = true;
-            progressDownload.Value      = 0F;
-            progressDownload.Loading    = true;
-            lblDownloadStatus.Text      = L("App.Update.Preparing");
-            _isDownloadingUpdate        = true;
-            LayoutUpdateHeader();
+            await _download.StartAsync(_displayedUpdate, downloadSource, isSetup, destPath, _updates);
+        }
 
-            _downloadCts?.Dispose();
-            _downloadCts = new CancellationTokenSource();
-
-            try
+        private void RenderDownload()
+        {
+            if (IsDisposed || Disposing) return;
+            bool active = _download.Active;
+            if (active && _displayedUpdate != _download.State)
             {
-                await UpdateHelper.DownloadAsync(url, destPath,
-                    (pct, downloaded, total) =>
-                    {
-                        if (!IsHandleCreated) return;
-                        Invoke(() =>
-                        {
-                            if (pct >= 0)
-                            {
-                                progressDownload.Value = pct / 100F;
-                                var dlMB    = downloaded / 1048576.0;
-                                var totalMB = total / 1048576.0;
-                                lblDownloadStatus.Text = $"{dlMB:F1} MB / {totalMB:F1} MB  {pct}%";
-                            }
-                            else
-                            {
-                                var dlMB = downloaded / 1048576.0;
-                                lblDownloadStatus.Text = string.Format(L("App.Update.DownloadedMB"), dlMB);
-                            }
-                        });
-                    },
-                    _downloadCts.Token);
-
-                if (isSetup)
-                {
-                    var batDir  = Path.Combine(Path.GetTempPath(), "XelLauncher_Update");
-                    var batPath = Path.Combine(batDir, "update.bat");
-                    Directory.CreateDirectory(batDir);
-                    File.WriteAllText(batPath,
-                        "@echo off\r\n" +
-                        "TIMEOUT /T 2 /NOBREAK >nul\r\n" +
-                        $"start \"\" \"{destPath}\"\r\n" +
-                        "exit\r\n");
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                    {
-                        FileName        = "cmd.exe",
-                        Arguments       = $"/c \"{batPath}\"",
-                        WindowStyle     = System.Diagnostics.ProcessWindowStyle.Hidden,
-                        UseShellExecute = true
-                    });
-                    System.Windows.Forms.Application.Exit();
-                }
-                else
-                {
-                    lblDownloadStatus.Text = L("App.Update.DownloadDone");
-                    System.Diagnostics.Process.Start("explorer.exe",
-                        $"/select,\"{destPath}\"");
-                }
+                UpdateDownloadSource = _download.Source;
+                _netdiskSourceMode = false;
+                ApplyUpdateState(_download.State);
             }
-            catch (OperationCanceledException)
+            if (_showingDownload != active)
             {
-                lblDownloadStatus.Text = "";
-                progressDownload.Visible = false;
-                progressDownload.Value = 0F;
-                progressDownload.Loading = false;
-            }
-            catch (Exception)
-            {
-                lblDownloadStatus.Text = L("App.Update.DownloadFailed");
-                ShowFallback();
-            }
-            finally
-            {
-                _isDownloadingUpdate = false;
-                _downloadCts?.Dispose();
-                _downloadCts = null;
-                btnDownloadSetup.Enabled    = true;
-                btnDownloadPortable.Enabled = true;
-                if (!btnFallback.Visible)
-                {
-                    btnDownloadSetup.Visible    = true;
-                    btnDownloadPortable.Visible = true;
-                }
-                btnCancelDownload.Visible   = false;
-                btnCancelDownload.Enabled   = true;
-                progressDownload.Loading    = false;
+                _showingDownload = active;
+                btnCheckUpdate.Enabled = _updateDownloadSourceSelect.Enabled = !active;
+                btnDownloadSetup.Visible = !active;
+                btnDownloadPortable.Visible = !active && !ManagedUpdate;
+                btnFallback.Visible = false;
+                btnCancelDownload.Visible = active;
+                progressDownload.Visible = active || _download.Completed;
+                if (_download.Fallback) ShowFallback();
+                if (_download.Ready) RefreshUpdateDownloadSourceUi();
                 LayoutUpdateHeader();
             }
+            btnCancelDownload.Enabled = !_download.Canceling;
+            progressDownload.Loading = active && _download.Percent < 0;
+            progressDownload.Value = Math.Max(0, _download.Percent) / 100f;
+            lblDownloadStatus.Text = _download.Status;
         }
 
         private void ShowFallback()

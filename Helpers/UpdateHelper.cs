@@ -10,12 +10,19 @@ namespace XelLauncher.Helpers
 {
     public static class UpdateHelper
     {
-        private const string ApiUrl =
-            "https://api.github.com/repos/lTinchl/Xel-Launcher/releases/latest";
+        private const string ReleasesUrl = "https://api.github.com/repos/lTinchl/Xel-Launcher/releases";
+#if XEL_BETA
+        private const string ApiUrl = ReleasesUrl;
+#else
+        private const string ApiUrl = ReleasesUrl + "/latest";
+#endif
 
         // 备用网盘链接，GitHub 下载失败时跳转
         public const string DownloadSourceGitHub = "github";
+        public const string DownloadSourceCnb = "cnb";
         public const string DownloadSourceNetdisk = "netdisk";
+        public const string DefaultDownloadSource = LauncherUpdates.IncludePrereleases
+            ? DownloadSourceGitHub : DownloadSourceCnb;
         public const string FallbackUrl = "https://pan.quark.cn/s/54cd514d4236";
 
         private static readonly HttpClient _client = new HttpClient
@@ -28,6 +35,37 @@ namespace XelLauncher.Helpers
         {
             Timeout = System.Threading.Timeout.InfiniteTimeSpan
         };
+
+        internal static bool TryFindBeta(JsonElement releases, out JsonElement match)
+        {
+            foreach (var release in releases.EnumerateArray())
+            {
+                if (!release.GetProperty("prerelease").GetBoolean() || release.GetProperty("draft").GetBoolean())
+                    continue;
+                foreach (var asset in release.GetProperty("assets").EnumerateArray())
+                {
+                    if (asset.GetProperty("name").GetString() != "releases.beta.json") continue;
+                    match = release;
+                    return true;
+                }
+            }
+            match = default;
+            return false;
+        }
+
+        internal static bool HasPackage(JsonElement assets, string fileName, long size)
+        {
+            if (assets.ValueKind != JsonValueKind.Array || size <= 0 ||
+                string.IsNullOrEmpty(fileName) || !fileName.EndsWith(".nupkg", StringComparison.OrdinalIgnoreCase))
+                return false;
+            foreach (var asset in assets.EnumerateArray())
+            {
+                if (asset.GetProperty("name").GetString() == fileName &&
+                    asset.TryGetProperty("size", out var value) && value.TryGetInt64(out var actual) && actual == size)
+                    return true;
+            }
+            return false;
+        }
 
         static UpdateHelper()
         {
@@ -44,17 +82,36 @@ namespace XelLauncher.Helpers
         /// 从 GitHub 查询最新 Release，返回 UpdateInfo；
         /// 网络错误或解析失败时返回 null。
         /// </summary>
-        public static async Task<UpdateInfo> CheckAsync()
+        public static async Task<UpdateInfo> CheckAsync(string source = null)
         {
             try
             {
+                if (NormalizeDownloadSource(source ?? ConfigHelper.Load().UpdateDownloadSource) == DownloadSourceCnb)
+                {
+                    var cnb = await CnbUpdateSource.LatestAsync(includeDate: true);
+                    var manager = new LauncherUpdates(cnb);
+                    if (manager.Installed && IsNewer(manager.Version, cnb.Info.LatestVersion))
+                    {
+                        var target = await manager.CheckTargetAsync(cnb.Info.LatestVersion);
+                        cnb.Info.SetupSizeBytes = target.TargetFullRelease.Size;
+                        cnb.Info.PortableSizeBytes = null;
+                    }
+                    return cnb.Info;
+                }
                 var json = await _client.GetStringAsync(ApiUrl);
                 using var doc = JsonDocument.Parse(json);
                 var root = doc.RootElement;
+#if XEL_BETA
+                if (!TryFindBeta(root, out var release)) return null;
+                root = release;
+#endif
 
                 
                 var tagName = root.GetProperty("tag_name").GetString() ?? "";
                 var version = tagName.TrimStart('v', 'V');
+#if XEL_BETA
+                version = version.Split('-')[0];
+#endif
                 var changelog = root.GetProperty("body").GetString() ?? "";
                 var releaseUrl = root.GetProperty("html_url").GetString() ?? "";
                 DateTimeOffset? publishedAt = null;
@@ -90,6 +147,16 @@ namespace XelLauncher.Helpers
                             portableSize = size;
                         }
                     }
+                }
+
+                var updates = LauncherUpdates.FromGitHub();
+                if (updates.Installed && IsNewer(updates.Version, version))
+                {
+                    var target = (await updates.CheckTargetAsync(version)).TargetFullRelease;
+                    if (!HasPackage(assets, target.FileName, target.Size)) return null;
+                    // Managed clients download the update package, not either installer.
+                    setupSize = target.Size;
+                    portableSize = null;
                 }
 
                 return new UpdateInfo
@@ -128,26 +195,40 @@ namespace XelLauncher.Helpers
         public static AppUpdateState GetCachedState()
         {
             var cfg = ConfigHelper.Load();
-            return cfg.UpdateState ?? new AppUpdateState();
+            return CacheMatchesSource(cfg) ? cfg.UpdateState : new AppUpdateState();
+        }
+
+        private static bool CacheMatchesSource(AppConfig cfg)
+        {
+            if (cfg?.UpdateState == null) return false;
+            var source = NormalizeDownloadSource(cfg.UpdateDownloadSource);
+            if (source == DownloadSourceNetdisk) return true;
+            bool fromCnb = cfg.UpdateState.ReleasePageUrl?.StartsWith(
+                "https://cnb.cool/Tinch.bit/Xel-Launcher/", StringComparison.OrdinalIgnoreCase) == true;
+            return fromCnb == (source == DownloadSourceCnb);
         }
 
         public static string NormalizeDownloadSource(string source)
         {
-            return string.Equals(source, DownloadSourceNetdisk, StringComparison.OrdinalIgnoreCase)
-                ? DownloadSourceNetdisk
-                : DownloadSourceGitHub;
+            if (string.Equals(source, DownloadSourceGitHub, StringComparison.OrdinalIgnoreCase))
+                return DownloadSourceGitHub;
+            if (string.Equals(source, DownloadSourceNetdisk, StringComparison.OrdinalIgnoreCase))
+                return DownloadSourceNetdisk;
+            return DefaultDownloadSource;
         }
 
         public static bool IsNetdiskDownloadSource(string source) =>
             NormalizeDownloadSource(source) == DownloadSourceNetdisk;
 
-        public static async Task<AppUpdateState> CheckAndPersistAsync(string currentVersion)
+        public static async Task<AppUpdateState> CheckAndPersistAsync(string currentVersion, string source = null)
         {
             var checkedAtUtc = DateTimeOffset.UtcNow.ToString("O");
-            var info = await CheckAsync();
+            var selected = NormalizeDownloadSource(source ?? ConfigHelper.Load().UpdateDownloadSource);
+            var info = await CheckAsync(selected);
 
             var updatedConfig = ConfigHelper.Update(cfg =>
             {
+                if (NormalizeDownloadSource(cfg.UpdateDownloadSource) != selected) return;
                 cfg.UpdateState ??= new AppUpdateState();
                 cfg.UpdateState.LastCheckedAtUtc = checkedAtUtc;
                 if (info != null)
@@ -159,7 +240,7 @@ namespace XelLauncher.Helpers
                 }
             });
 
-            return info == null ? null : updatedConfig.UpdateState;
+            return info == null || !CacheMatchesSource(updatedConfig) ? null : updatedConfig.UpdateState;
         }
 
         public static UpdateInfo ToUpdateInfo(AppUpdateState state)
@@ -183,7 +264,7 @@ namespace XelLauncher.Helpers
         public static bool ShouldShowCachedUpdate(AppConfig cfg, string currentVersion)
         {
             var state = cfg?.UpdateState;
-            if (state == null || !state.HasUpdate) return false;
+            if (state == null || !state.HasUpdate || !CacheMatchesSource(cfg)) return false;
             if (string.IsNullOrWhiteSpace(state.LatestVersion)) return false;
 
             return IsNewer(currentVersion, state.LatestVersion);
@@ -271,7 +352,8 @@ namespace XelLauncher.Helpers
             string url,
             string destPath,
             Action<int, long, long> progress,
-            System.Threading.CancellationToken ct = default)
+            System.Threading.CancellationToken ct = default,
+            string expectedSha256 = null)
         {
             using var response = await _downloadClient.GetAsync(
                 url,
@@ -289,6 +371,8 @@ namespace XelLauncher.Helpers
             {
                 using var src  = await response.Content.ReadAsStreamAsync(ct);
                 using var dest = System.IO.File.Create(tmpPath);
+                using var hash = expectedSha256 == null ? null :
+                    System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
 
                 var buffer = new byte[81920];
                 long downloaded = 0;
@@ -296,10 +380,13 @@ namespace XelLauncher.Helpers
                 while ((read = await src.ReadAsync(buffer.AsMemory(), ct)) > 0)
                 {
                     await dest.WriteAsync(buffer.AsMemory(0, read), ct);
+                    hash?.AppendData(buffer, 0, read);
                     downloaded += read;
                     int pct = total > 0 ? (int)(downloaded * 100 / total) : -1;
                     progress?.Invoke(pct, downloaded, total);
                 }
+                if (hash != null && !Convert.ToHexString(hash.GetHashAndReset()).Equals(expectedSha256, StringComparison.OrdinalIgnoreCase))
+                    throw new System.IO.InvalidDataException("CNB download digest mismatch");
             }
             catch
             {

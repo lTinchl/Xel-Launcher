@@ -80,7 +80,7 @@ XelLauncher/
 │   └── Hi3Helper.Plugin.Hypergryph/  # Game download/update plugin (git submodule, pinned commit)
 ├── Program.cs                    # Application entry point
 ├── XelLauncher.csproj            # .NET project file
-├── XelLauncher.sln               # Visual Studio solution
+└── XelLauncher.sln               # Visual Studio solution
 ```
 
 ## Build from Source
