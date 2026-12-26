@@ -374,9 +374,7 @@ namespace XelLauncher.Helpers
                 .ToList();
 
         public static List<string> CreateDefaultServerPayloadProfileIds() =>
-            ServerPayloadProfiles
-                .Where(profile => ServerPayloadUpdater.IsUpdateSupported(profile.IconName))
-                .Select(profile => profile.IconName).ToList();
+            new() { "Arknights", "BiliArknights", "Endfield", "BiliEndfield" };
 
         private static ServerPayloadProfile CreatePayload(
             string iconName,
