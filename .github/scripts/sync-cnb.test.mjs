@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 
 Object.assign(process.env, { TAG: 'v0.3.6', CNB_TOKEN: 'fake', GH_TOKEN: 'fake-gh' });
-const { main, compare, packages } = await import('./sync-cnb.mjs');
+const { main, compare, packages, selectFeed } = await import('./sync-cnb.mjs');
 const source = {
   tag_name: 'v0.3.6',
   assets: ['XelLauncher-0.3.6-Setup.exe', 'XelLauncher.v0.3.6-Portable.zip'].map(name =>
@@ -17,14 +17,30 @@ test('rejects incomplete or pre-release packages and compares numeric versions',
   assert.equal(compare('v0.3.6', '0.3.6.0'), 0);
 });
 
-test('publish, retry, historical sync and integrity failure', async t => {
+const full = { PackageId: 'XelLauncher', Version: '0.3.6', Type: 'Full',
+  FileName: 'XelLauncher-0.3.6-full.nupkg', Size: 3,
+  SHA256: createHash('sha256').update('abc').digest('hex').toUpperCase() };
+const delta = { ...full, Type: 'Delta', FileName: 'XelLauncher-0.3.6-delta.nupkg' };
+const index = JSON.stringify({ Assets: [{ ...full, Version: '0.3.5' }, full, delta] });
+const managed = { ...source, assets: [...source.assets, ...[full.FileName, delta.FileName, 'releases.win.json']
+  .map(name => ({ name, size: name.endsWith('.json') ? Buffer.byteLength(index) : 3,
+    browser_download_url: 'https://github.com/' + name }))] };
+
+test('only publish matching stable packages, including optional deltas', () => {
+  assert.equal(selectFeed({ Assets: [full] }, managed).length, 1);
+  for (const entry of [{ FileName: '../bad' }, { PackageId: 'XelLauncherBeta' }, { Size: 5 }, { SHA256: 'bad' }])
+    assert.throws(() => selectFeed({ Assets: [{ ...full, ...entry }] }, managed));
+  assert.throws(() => selectFeed({ Assets: [full] }, source));
+});
+
+for (const build of [source, managed]) test('publish, retry, backfill, integrity: ' + build.assets.length, async t => {
   let release, uploads = 0, writes = 0, latest = source.tag_name, damaged = false;
   const files = new Map();
   t.mock.method(globalThis, 'fetch', async (url, opts) => {
     const path = url.pathname;
     if (url.hostname === 'api.github.com') {
       if (path.endsWith('/commits/refs/tags/v0.3.6')) return Response.json({ sha: 'a'.repeat(40) });
-      return Response.json(path.endsWith('/latest') ? { tag_name: latest } : source);
+      return Response.json(path.endsWith('/latest') ? { tag_name: latest } : build);
     }
     if (url.hostname === 'api.cnb.cool') {
       assert.equal(opts.headers.Authorization, 'Bearer fake');
@@ -55,21 +71,27 @@ test('publish, retry, historical sync and integrity failure', async t => {
       assert.ok(body);
       return new Response(damaged === name ? 'X' + body.slice(1) : body);
     }
-    return new Response('abc');
+    return new Response(path.endsWith('releases.win.json') ? index : 'abc');
   });
   const save = async manifest => {
     assert.equal(manifest.version, '0.3.6');
     assert.match(manifest.assets.portable.sha256, /^ba7816bf/);
+    if (build === managed) {
+      assert.deepEqual(JSON.parse(files.get('releases.win.json')).Assets, [full, delta]);
+      assert.equal(manifest.assets.full.sha256, full.SHA256.toLowerCase());
+      assert.equal(manifest.assets.delta.fileName, delta.FileName);
+      assert.equal(manifest.assets.index.fileName, 'releases.win.json');
+    }
     writes++;
   };
   await main(save);
   await main(save);
-  assert.equal(uploads, 4);
+  assert.equal(uploads, build.assets.length + 2);
   const provenance = JSON.parse(files.get('release-provenance.json'));
   assert.equal(provenance.sourceCommit, 'a'.repeat(40));
   assert.equal(provenance.assets.portable.bytes, 3);
   const sums = files.get('SHA256SUMS-stable-0.3.6.txt');
-  assert.equal(sums.trim().split('\n').length, 3);
+  assert.equal(sums.trim().split('\n').length, build.assets.length + 1);
   for (const [name, data] of files) {
     if (!name.endsWith('.txt')) {
       assert.ok(sums.includes(createHash('sha256').update(data).digest('hex') + '  ' + name + '\n'));
@@ -79,7 +101,7 @@ test('publish, retry, historical sync and integrity failure', async t => {
   files.delete('SHA256SUMS-stable-0.3.6.txt');
   latest = 'v0.3.7';
   await main(save);
-  assert.equal(uploads, 5);
+  assert.equal(uploads, build.assets.length + 3);
   latest = source.tag_name;
   for (damaged of files.keys()) await assert.rejects(main(save), /digest mismatch/);
   assert.equal(writes, 2);
