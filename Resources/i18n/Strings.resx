@@ -2959,4 +2959,7 @@
   <data name="App.Update.WaitingForExit" xml:space="preserve"><value>更新已下载，退出启动器时将自动安装</value></data>
   <data name="App.Update.BackgroundDownload" xml:space="preserve"><value>自动在后台下载更新</value></data>
   <data name="App.Update.ShowSetup" xml:space="preserve"><value>查看安装包</value></data>
+  <data name="App.Switch.GameVersionMissing" xml:space="preserve"><value>无法读取终末地客户端版本，已停止切服。请检查游戏目录并修复游戏文件。</value></data>
+  <data name="App.Switch.PayloadVersionMissing" xml:space="preserve"><value>无法确认终末地切服资源版本，已停止切服。请在“切服资源文件更新”中更新目标服区。</value></data>
+  <data name="App.Switch.PayloadVersionMismatch" xml:space="preserve"><value>终末地客户端版本 {0} 与切服资源版本 {1} 不一致，已停止切服。请将游戏和目标服区的切服资源更新至相同版本。</value></data>
 </root>

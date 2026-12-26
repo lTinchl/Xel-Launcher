@@ -2959,4 +2959,7 @@
   <data name="App.Update.WaitingForExit" xml:space="preserve"><value>Update downloaded. It will be installed when you exit.</value></data>
   <data name="App.Update.BackgroundDownload" xml:space="preserve"><value>Automatically download updates in the background</value></data>
   <data name="App.Update.ShowSetup" xml:space="preserve"><value>Show installer</value></data>
+  <data name="App.Switch.GameVersionMissing" xml:space="preserve"><value>Cannot read the Endfield client version. Switching stopped. Check the game folder and repair the game files.</value></data>
+  <data name="App.Switch.PayloadVersionMissing" xml:space="preserve"><value>Cannot verify the Endfield server resource version. Switching stopped. Update the resources for the selected server.</value></data>
+  <data name="App.Switch.PayloadVersionMismatch" xml:space="preserve"><value>Endfield client {0} and server resources {1} do not match. Switching stopped. Update the game and the selected server resources to the same version.</value></data>
 </root>

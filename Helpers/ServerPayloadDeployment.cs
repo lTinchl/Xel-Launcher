@@ -100,6 +100,27 @@ namespace XelLauncher.Helpers
                 _ => true);
         }
 
+        // Call under the payload lock, before any channel files are removed or replaced.
+        public static void ValidateEndfieldVersion(ServerPayloadProfile profile,
+            string gameVersion, ServerPayloadState state)
+        {
+            if (profile.GameFamily != GameFamily.Endfield ||
+                !ServerPayloadUpdater.IsUpdateSupported(profile.IconName)) return;
+
+            static Version Parse(string value) =>
+                Version.TryParse(value?.Trim().TrimStart('v', 'V'), out var version) ? version : null;
+
+            var game = Parse(gameVersion);
+            if (game == null)
+                throw new InvalidDataException(Localizer.GetRequiredString("App.Switch.GameVersionMissing"));
+            var payload = Parse(state?.Version);
+            if (payload == null || !string.Equals(state.IconName, profile.IconName, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException(Localizer.GetRequiredString("App.Switch.PayloadVersionMissing"));
+            if (game != payload)
+                throw new InvalidDataException(string.Format(
+                    Localizer.GetRequiredString("App.Switch.PayloadVersionMismatch"), game, payload));
+        }
+
         public static async Task<bool> DeployProfileAsync(
             ServerPayloadProfile profile,
             string sourceDirectory,
