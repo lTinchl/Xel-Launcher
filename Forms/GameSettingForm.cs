@@ -762,17 +762,72 @@ namespace XelLauncher.Forms
             var changeBackground = new AntdUI.Button
             {
                 Text = Localizer.GetRequiredString("App.GameSetting.ChangeBackground"),
-                IconSvg = "PictureOutlined", IconRatio = .58F, IconGap = .18F,
-                Size = btnBrowse.Size, Ghost = true
+                IconSvg = "PictureOutlined",
+                IconRatio = .58F,
+                IconGap = .18F,
+                Size = btnBrowse.Size,
+                Ghost = true,
+                AllowDrop = true
             };
             var resetBackground = new AntdUI.Button
             {
                 Text = Localizer.GetRequiredString("App.GameSetting.ResetBackground"),
-                IconSvg = "UndoOutlined", IconRatio = .58F, IconGap = .18F,
-                Size = btnBrowse.Size, Ghost = true,
+                IconSvg = "UndoOutlined",
+                IconRatio = .58F,
+                IconGap = .18F,
+                Size = btnBrowse.Size,
+                Ghost = true,
                 Visible = File.Exists(GameCoverCache.GetCustomBackgroundPath(game.IconName)) ||
                           File.Exists(GameCoverCache.GetCustomVideoPath(game.IconName))
             };
+
+            bool backgroundBusy = false, dropOpen = false;
+            int dropExtra = 0;
+            int BackgroundButtonHeight() => Math.Max(36,
+                btnBrowse.Font.Height + 2 * Math.Max(10, lblPathSection.Font.Height / 2));
+
+            var dropTimer = new System.Windows.Forms.Timer { Interval = 15 };
+            dropTimer.Tick += (_, _) =>
+            {
+                int target = dropOpen ? BackgroundButtonHeight() * 2 : 0;
+                int diff = target - dropExtra;
+                dropExtra += Math.Abs(diff) <= 3 ? diff : diff / 4;
+                if (dropExtra == target) dropTimer.Stop();
+                ReapplyResponsiveLayout();
+            };
+            Disposed += (_, _) => dropTimer.Dispose();
+
+            void SetDropZone(bool open)
+            {
+                if (dropOpen == open) return;
+                changeBackground.Text = Localizer.GetRequiredString(open
+                    ? "App.GameSetting.DropBackground"
+                    : "App.GameSetting.ChangeBackground");
+                changeBackground.BorderWidth = open ? 1F : 0F;
+                dropOpen = open;
+                dropTimer.Start();
+            }
+
+            async Task ApplyBackgroundAsync(string path)
+            {
+                if (backgroundBusy || IsDisposed || Disposing) return;
+                backgroundBusy = true;
+                changeBackground.Enabled = resetBackground.Enabled = false;
+                try
+                {
+                    await Task.Yield();
+                    if (IsDisposed || Disposing) return;
+                    if (!await ChangeBackgroundAsync(path) || IsDisposed) return;
+                    resetBackground.Visible = path != null;
+                    ReapplyResponsiveLayout();
+                }
+                finally
+                {
+                    backgroundBusy = false;
+                    if (!IsDisposed && !Disposing) changeBackground.Enabled = resetBackground.Enabled = true;
+                }
+            }
+
             changeBackground.Click += async (_, _) =>
             {
                 using var dialog = new OpenFileDialog
@@ -781,26 +836,37 @@ namespace XelLauncher.Forms
                     Filter = "PNG / JPEG / MP4|*.png;*.jpg;*.jpeg;*.mp4|MP4|*.mp4|PNG / JPEG|*.png;*.jpg;*.jpeg",
                     RestoreDirectory = true
                 };
-                if (dialog.ShowDialog(this) != DialogResult.OK) return;
-                changeBackground.Enabled = resetBackground.Enabled = false;
-                bool changed;
-                try { changed = await ChangeBackgroundAsync(dialog.FileName); }
-                finally
-                {
-                    if (!IsDisposed) changeBackground.Enabled = resetBackground.Enabled = true;
-                }
-                if (!changed || IsDisposed) return;
-                resetBackground.Visible = true;
-                ReapplyResponsiveLayout();
+                if (dialog.ShowDialog(this) == DialogResult.OK)
+                    await ApplyBackgroundAsync(dialog.FileName);
             };
-            resetBackground.Click += async (_, _) =>
+            resetBackground.Click += async (_, _) => await ApplyBackgroundAsync(null);
+
+            void UpdateDropEffect(object sender, DragEventArgs e)
             {
-                if (!await ChangeBackgroundAsync(null)) return;
-                resetBackground.Visible = false;
-                ReapplyResponsiveLayout();
+                bool valid = !backgroundBusy && GetDroppedFile(e) != null;
+                e.Effect = valid ? DragDropEffects.Copy : DragDropEffects.None;
+                SetDropZone(valid);
+            }
+
+            changeBackground.DragEnter += (_, e) =>
+            {
+                UpdateDropEffect(null, e);
+                Debug.WriteLine($"[BackgroundDrop] Enter allowed={e.AllowedEffect} effect={e.Effect} fileDrop={e.Data?.GetDataPresent(DataFormats.FileDrop)}");
             };
+            changeBackground.DragOver += UpdateDropEffect;
+            changeBackground.DragLeave += (_, _) => SetDropZone(false);
+            changeBackground.DragDrop += async (_, e) =>
+            {
+                Debug.WriteLine("[BackgroundDrop] Drop");
+                SetDropZone(false);
+                var path = backgroundBusy ? null : GetDroppedFile(e);
+                e.Effect = path == null ? DragDropEffects.None : DragDropEffects.Copy;
+                if (path != null) await ApplyBackgroundAsync(path);
+            };
+
             Controls.Add(changeBackground);
             Controls.Add(resetBackground);
+
             Size = GetInitialDrawerSize();
             MinimumSize = new Size(Math.Min(320, Size.Width), Math.Min(300, Size.Height));
 
@@ -822,6 +888,17 @@ namespace XelLauncher.Forms
                 contentPanel.Controls.Add(control);
             }
             Controls.Add(contentPanel);
+#if DEBUG
+            changeBackground.HandleCreated += (_, _) =>
+            {
+                using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+                var principal = new System.Security.Principal.WindowsPrincipal(identity);
+                bool admin = principal.IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+                Debug.WriteLine($"[BackgroundDrop] admin={admin} allow={changeBackground.AllowDrop} parent={changeBackground.Parent?.GetType().Name}");
+            };
+            changeBackground.LocationChanged += (_, _) =>
+                Debug.WriteLine($"[BackgroundDrop] bounds={changeBackground.Bounds}");
+#endif
 
             ApplyGameAccentTheme();
 
@@ -880,7 +957,14 @@ namespace XelLauncher.Forms
 
             void ApplyResponsiveLayout()
             {
-                if (IsDisposed) return;
+                if (IsDisposed || Disposing) return;
+                contentPanel.SuspendLayout();
+                try { LayoutContent(); }
+                finally { contentPanel.ResumeLayout(true); }
+            }
+
+            void LayoutContent()
+            {
 
                 Debug.WriteLine($"[DPI] Settings Config={AntdUI.Config.Dpi} Device={DeviceDpi} Form={FindForm()?.DeviceDpi} Switch={swExtra.Size} Input={_inputPath.Size} Content={Size} FontHeight={lblPathSection.Font.Height} Handle={IsHandleCreated}");
 
@@ -888,7 +972,7 @@ namespace XelLauncher.Forms
                 int gapSmall = Math.Max(10, lblPathSection.Font.Height / 2);
                 int gapMedium = Math.Max(14, lblPathSection.Font.Height * 2 / 3);
                 int inputHeight = Math.Max(36, _inputPath.Font.Height + gapSmall * 2);
-                int buttonHeight = Math.Max(36, btnBrowse.Font.Height + gapSmall * 2);
+                int buttonHeight = BackgroundButtonHeight();
 
                 int reservedScrollWidth = game.IconName == "PlayEndfield" ? 0 : SystemInformation.VerticalScrollBarWidth + 24;
                 int viewportWidth = Math.Max(0, contentPanel.ClientSize.Width - reservedScrollWidth);
@@ -904,9 +988,10 @@ namespace XelLauncher.Forms
                 int contentRight = margin + contentWidth;
 
                 lblPathSection.Left = margin;
-                lblPathSection.Top = gapMedium;
+                int originY = contentPanel.AutoScrollPosition.Y;
+                lblPathSection.Top = originY + gapMedium;
                 int uninstallWidth = TextRenderer.MeasureText(uninstall.Text, uninstall.Font).Width + gapSmall * 4;
-                uninstall.SetBounds(contentRight - uninstallWidth, gapMedium, uninstallWidth, lblPathSection.Height);
+                uninstall.SetBounds(contentRight - uninstallWidth, lblPathSection.Top, uninstallWidth, lblPathSection.Height);
                 lblPathSection.Width = contentWidth - uninstallWidth;
                 _inputPath.Left = margin;
                 _inputPath.Top = lblPathSection.Bottom + gapSmall;
@@ -949,7 +1034,7 @@ namespace XelLauncher.Forms
                         control.Left = margin;
                         control.Top = actionTop;
                         control.Width = contentWidth;
-                        control.Height = buttonHeight;
+                        control.Height = buttonHeight + (control == changeBackground ? dropExtra : 0);
                         button.TextAlign = ContentAlignment.MiddleCenter;
                         actionTop = control.Bottom + gapSmall;
                     }
@@ -1035,11 +1120,21 @@ namespace XelLauncher.Forms
                 int contentBottom = btnManage.Visible
                     ? btnManage.Bottom
                     : Math.Max(divider2.Bottom, swExtra.Bottom);
-                contentPanel.AutoScrollMinSize = new Size(0, contentBottom + 40);
+                contentPanel.AutoScrollMinSize = new Size(0, contentBottom - originY + 40);
                 contentPanel.HorizontalScroll.Enabled = false;
                 contentPanel.HorizontalScroll.Maximum = 0;
             }
 
+        }
+        private static string GetDroppedFile(DragEventArgs e)
+        {
+            if ((e.AllowedEffect & DragDropEffects.Copy) == 0 ||
+                e.Data?.GetData(DataFormats.FileDrop) is not string[] { Length: 1 } files ||
+                !File.Exists(files[0]))
+                return null;
+
+            var ext = Path.GetExtension(files[0]).ToLowerInvariant();
+            return ext is ".png" or ".jpg" or ".jpeg" or ".mp4" ? files[0] : null;
         }
 
         private static async Task ValidateVideoAsync(string path)

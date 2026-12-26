@@ -781,6 +781,7 @@
   <data name="App.Setting.MinimizeToTray" xml:space="preserve">
     <value>最小化到托盘</value>
   </data>
+  <data name="App.GameSetting.DropBackground" xml:space="preserve"><value>松开鼠标更换背景</value></data>
   <data name="App.GameSetting.ChangeBackground" xml:space="preserve">
     <value>更改背景</value>
   </data>

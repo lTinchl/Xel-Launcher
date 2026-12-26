@@ -781,6 +781,7 @@
   <data name="App.Setting.MinimizeToTray" xml:space="preserve">
     <value>Minimize to Tray</value>
   </data>
+  <data name="App.GameSetting.DropBackground" xml:space="preserve"><value>Release to change background</value></data>
   <data name="App.GameSetting.ChangeBackground" xml:space="preserve">
     <value>Change background</value>
   </data>

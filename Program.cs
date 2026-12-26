@@ -31,13 +31,13 @@ namespace XelLauncher
         [STAThread]
         static void Main(string[] args)
         {
-            // Handle installer hooks before singleton checks, UAC and worker commands.
+            // Handle installer hooks before singleton checks and worker commands.
             Velopack.VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
 #if XEL_VPK_SMOKE
             VelopackSmoke.RunAsync().GetAwaiter().GetResult();
             return;
 #endif
-            // No UI, configuration, DNS setup or elevation relaunch in the worker.
+            // No UI, configuration, or DNS setup in the worker.
             // It must outlive the launcher window to retain Endfield's parent.
             if (args.Length > 0 && args[0] == EndfieldLaunchWorker.Command)
             {
@@ -91,26 +91,6 @@ namespace XelLauncher
 #endif
             var command = string.Join(" ", args);
             AntdUI.Localization.DefaultLanguage = "zh-CN";
-            if (!IsRunningAsAdministrator())
-            {
-                try
-                {
-                    Process.Start(new ProcessStartInfo
-                    {
-                        FileName = Environment.ProcessPath!,
-                        Arguments = string.Join(" ", args.Select(QuoteArgument)),
-                        UseShellExecute = true,
-                        Verb = "runas"
-                    });
-                    return;
-                }
-                catch (System.ComponentModel.Win32Exception)
-                {
-                    // Continue normally if the user declines the UAC prompt.
-                }
-            }
-            // Acquire only after elevation so the relaunched process is not blocked
-            // by its parent. Worker and scheduled sign-in commands bypass this gate.
             using var singleInstance = TryCreateSingleInstance();
             if (singleInstance == null)
             {
@@ -179,18 +159,6 @@ namespace XelLauncher
         {
             return OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19045);
         }
-
-        private static bool IsRunningAsAdministrator()
-        {
-            using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
-            var principal = new System.Security.Principal.WindowsPrincipal(identity);
-            return principal.IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
-        }
-
-        private static string QuoteArgument(string argument) =>
-            string.IsNullOrEmpty(argument) || argument.Any(char.IsWhiteSpace) || argument.Contains('"')
-                ? '"' + argument.Replace("\\", "\\\\").Replace("\"", "\\\"") + '"'
-                : argument;
 
         static bool IsSystemDarkMode()
         {
