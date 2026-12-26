@@ -257,7 +257,7 @@ namespace XelLauncher.Helpers
             var profile = GetProfile(iconName);
             return profile == null
                 ? null
-                : AppPaths.Current.ResolveSwitchPayload(profile);
+                : GetPayloadDirectory(profile);
         }
 
         public static async Task<TResult> UsePayloadDirectoryAsync<TResult>(

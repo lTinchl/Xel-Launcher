@@ -14,22 +14,19 @@ namespace XelLauncher.Helpers
         private static readonly JsonSerializerOptions JsonOptions = new JsonSerializerOptions { WriteIndented = true };
         private static readonly object SaveLock = new object();
 
-        internal static readonly string ProfileDir = ResolveConfigDirectory();
-        public static readonly string ConfigDir = string.IsNullOrWhiteSpace(
-            Environment.GetEnvironmentVariable(ConfigDirOverrideEnvironmentVariable))
-            ? Path.Combine(ProfileDir, "Config") : ProfileDir;
+        public static readonly string ConfigDir = ResolveConfigDirectory();
 
         public static readonly string ConfigFile = Path.Combine(ConfigDir, "config.json");
 
         public static readonly string ConfigBackupFile = ConfigFile + ".bak";
 
-        public static readonly string AccountBackupDir = Path.Combine(ConfigDir, "Accounts", "AccountBackups");
+        public static readonly string AccountBackupDir = Path.Combine(ConfigDir, "AccountBackups");
 
-        public static readonly string EndAccountBackupDir = Path.Combine(ConfigDir, "Accounts", "EndAccountBackups");
+        public static readonly string EndAccountBackupDir = Path.Combine(ConfigDir, "EndAccountBackups");
 
-        public static readonly string GlobalEndAccountBackupDir = Path.Combine(ConfigDir, "Accounts", "GlobalEndAccountBackups");
+        public static readonly string GlobalEndAccountBackupDir = Path.Combine(ConfigDir, "GlobalEndAccountBackups");
 
-        public static string CustomToolIconDir => AppPaths.Current.ToolIconDir;
+        public static readonly string CustomToolIconDir = Path.Combine(ConfigDir, "CustomToolIcons");
 
         public static AppConfig Load()
         {
@@ -338,16 +335,6 @@ namespace XelLauncher.Helpers
                 }
             }
             cfg.CustomToolLinks ??= new();
-            foreach (var links in cfg.CustomToolLinks.Values)
-            {
-                if (links == null) continue;
-                foreach (var link in links)
-                {
-                    if (string.IsNullOrWhiteSpace(link?.IconPath)) continue;
-                    var icon = Path.Combine(CustomToolIconDir, Path.GetFileName(link.IconPath));
-                    if (File.Exists(icon)) link.IconPath = icon;
-                }
-            }
             cfg.NoticePanelCollapsed ??= new();
             if (cfg.PendingLinkedClientDetach != null)
                 cfg.PendingLinkedClientDetach.LinkedFiles ??= new();

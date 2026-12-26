@@ -17,7 +17,6 @@ namespace XelLauncher
         {
             try
             {
-                AppPaths.Current.InitializeConfig();
                 AppPaths.Current.Initialize();
                 return true;
             }
@@ -66,13 +65,13 @@ namespace XelLauncher
 
             if (args.Any(arg => string.Equals(arg, "--skyland-auto-sign", StringComparison.OrdinalIgnoreCase)))
             {
-                if (InitializePaths()) SkylandAutoSignCommandRunner.Run();
+                SkylandAutoSignCommandRunner.Run();
                 return;
             }
 
             if (args.Any(arg => string.Equals(arg, "--skport-auto-sign", StringComparison.OrdinalIgnoreCase)))
             {
-                if (InitializePaths()) SkportAutoSignCommandRunner.Run();
+                SkportAutoSignCommandRunner.Run();
                 return;
             }
 

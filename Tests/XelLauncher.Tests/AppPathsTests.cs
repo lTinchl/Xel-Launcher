@@ -47,13 +47,14 @@ public sealed class AppPathsTests : IDisposable
         Write("Data/logs/app.log", "new");
         Write("load/A/client.bin");
         Write("load/.state/A.json");
-        Write("current/Resources/PayloadDefaults/A/obsolete.bin");
-        Write("current/Resources/PayloadDefaults/B/client.bin");
-        Write("current/Resources/PayloadDefaults/.state/B.json");
+        Write("Data/load/B/client.bin");
+        Write("Data/load/.state/B.json");
         paths.Initialize();
         Assert.Equal("new", File.ReadAllText(At("Data/logs/app.log")));
-        Assert.Equal("old", File.ReadAllText(At("Data/load/.state/A.json")));
-        Assert.True(File.Exists(At("Data/load/A/client.bin")));
+        Assert.False(File.Exists(At("Data/load/.state/A.json")));
+        Assert.False(File.Exists(At("Data/load/A/client.bin")));
+        Assert.True(File.Exists(At("load/A/client.bin")));
+        Assert.False(File.Exists(At("logs/app.log")));
         Assert.False(File.Exists(At("Data/load/A/obsolete.bin")));
         Assert.True(File.Exists(At("Data/load/B/client.bin")));
         Assert.True(File.Exists(At("Data/load/.state/B.json")));
@@ -62,6 +63,83 @@ public sealed class AppPathsTests : IDisposable
         paths.Initialize();
         Assert.False(File.Exists(At("Data/img/封面.png")));
         Assert.True(File.Exists(At("img/封面.png")));
+    }
+
+    [Fact]
+    public void CleansOnlyVerifiedLegacyFilesAfterPreviousMigration()
+    {
+        var paths = Layout();
+        Write("Data/.migration-v1");
+        const string image = "img/Arknights/2026-08-18/png/170103-client-cover-3df807b05da7f1d8-c47022134fd8eaf2.png";
+        foreach (string name in new[] { image, "load/ArkOfficial/hgsdk.dll", "logs/app.log" })
+        {
+            Write(name);
+            Write("Data/" + name);
+        }
+        Write("current/Resources/PayloadDefaults/ArkOfficial/hgsdk.dll");
+        Write("Resources/Icon/game.ico");
+        Write("current/Resources/Icon/game.ico");
+        Write("Lib/7z.dll");
+        Write("current/Lib/7z.dll", "new");
+        Write("load/ArkOfficial/custom.dll");
+        Write("Data/load/ArkOfficial/custom.dll");
+        Write("load/EndPlay/manifest.xml");
+        Write("config/config.json");
+        paths.Initialize();
+        foreach (string name in new[] { image, "load/ArkOfficial/hgsdk.dll", "logs/app.log" })
+        {
+            Assert.False(File.Exists(At(name)));
+            Assert.Equal("old", File.ReadAllText(At("Data/" + name)));
+        }
+        Assert.False(Directory.Exists(At("current/Resources/PayloadDefaults")));
+        Assert.False(Directory.Exists(At("Resources")));
+        Assert.False(Directory.Exists(At("img")));
+        Assert.True(File.Exists(At("current/Resources/Icon/game.ico")));
+        Assert.True(File.Exists(At("load/ArkOfficial/custom.dll")));
+        Assert.False(File.Exists(At("load/EndPlay/manifest.xml")));
+        Assert.Equal("old", File.ReadAllText(At("Lib/7z.dll")));
+        Assert.Equal("new", File.ReadAllText(At("current/Lib/7z.dll")));
+        Assert.Equal("old", File.ReadAllText(At("config/config.json")));
+        Write("logs/app.log");
+        paths.Initialize();
+        Assert.True(File.Exists(At("logs/app.log")));
+    }
+
+    [Fact]
+    public void LockedDuplicateRetriesWithoutBlockingStartup()
+    {
+        var paths = Layout();
+        Write("Data/.migration-v1");
+        Write("Lib/7z.dll");
+        Write("current/Lib/7z.dll");
+        using (File.Open(At("Lib/7z.dll"), FileMode.Open, FileAccess.Read, FileShare.None))
+            paths.Initialize();
+        Assert.False(File.Exists(At("Data/.cleanup-v2")));
+        paths.Initialize();
+        Assert.False(Directory.Exists(At("Lib")));
+        Assert.True(File.Exists(At("current/Lib/7z.dll")));
+    }
+
+    [Fact]
+    public void RemovesOldBilibiliLocalesAndLogsEvenAfterFirstCleanup()
+    {
+        var paths = Layout();
+        Write("Data/.migration-v1");
+        Write("Data/.cleanup-v1");
+        Write("logs/app.log");
+        Write("Data/logs/app.log", "active");
+        foreach (var channel in new[] { "ArkBilibili", "EndBilibili" })
+        {
+            string file = $"load/{channel}/BLPlatform64/BLWebBrowser/locales/es-419.pak";
+            Write(file);
+            Write("Data/" + file, "new");
+        }
+        paths.Initialize();
+        Assert.False(Directory.Exists(At("load")));
+        Assert.False(Directory.Exists(At("logs")));
+        Assert.Equal("active", File.ReadAllText(At("Data/logs/app.log")));
+        foreach (var channel in new[] { "ArkBilibili", "EndBilibili" })
+            Assert.Equal("new", File.ReadAllText(At($"Data/load/{channel}/BLPlatform64/BLWebBrowser/locales/es-419.pak")));
     }
 
     [Fact]
@@ -77,29 +155,16 @@ public sealed class AppPathsTests : IDisposable
     }
 
     [Fact]
-    public void PublishedDefaultsIncludeEveryPayloadAndState()
+    public void InitialInstallUsesDataWithoutCopyingProfilesIntoCurrent()
     {
-        // The large load/ directory is supplied by the release environment, not tracked by Git.
-        if (Environment.GetEnvironmentVariable("XEL_TEST_FULL_MIGRATION") != "1") return;
-        var seed = Path.Combine(AppContext.BaseDirectory, "Resources", "PayloadDefaults");
-        foreach (var profile in GameChannelCatalog.ServerPayloadProfiles)
-            Assert.True(Directory.Exists(Path.Combine(seed, profile.PayloadDirectoryName)), profile.IconName);
-
         var paths = Layout();
-        var files = Directory.GetFiles(seed, "*", SearchOption.AllDirectories);
-        Assert.NotEmpty(files);
-        foreach (var file in files)
-        {
-            var copy = Path.Combine(paths.ResourcesDir, "PayloadDefaults", Path.GetRelativePath(seed, file));
-            Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
-            File.Copy(file, copy);
-        }
+        Write("Data/load/EndGlobal/gfsdk.dll", "installed");
+        Write("Data/load/EndSteam/steam_api64.dll", "installed");
         paths.Initialize();
-        foreach (var file in files)
-        {
-            var dest = Path.Combine(paths.PayloadDir, Path.GetRelativePath(seed, file));
-            Assert.Equal(new FileInfo(file).Length, new FileInfo(dest).Length);
-        }
+        Assert.Equal("installed", File.ReadAllText(At("Data/load/EndGlobal/gfsdk.dll")));
+        Assert.Equal("installed", File.ReadAllText(At("Data/load/EndSteam/steam_api64.dll")));
+        Assert.False(Directory.Exists(At("current/EndSteam")));
+        Assert.False(Directory.Exists(At("current/Data")));
     }
 
     [Fact]
@@ -113,39 +178,20 @@ public sealed class AppPathsTests : IDisposable
     }
 
     [Fact]
-    public void MigratesProfileOnceAcrossInstallationsAndKeepsAssetsLocal()
+    public void UpdatingInPlaceLeavesTheExistingProfileUntouched()
     {
         Write("profile/config.json");
-        Write("profile/config.json.bak");
         Write("profile/playtime.json");
-        Write("profile/Config/config.json", "new");
         Write("profile/AccountBackups/user/data");
         Write("profile/GameCovers/game/icon");
-        Write("profile/GameCovers/game/launcher-notice.json");
-        Write("profile/CustomBackgrounds/bg.png");
-        Write("profile/CustomToolIcons/tool.ico");
-        Write("profile/SkylandSign.log");
-        Write("first/Data/.migration-v1");
-        foreach (var install in new[] { "first", "second" })
-        {
-            var paths = new AppPaths(At(install), At("profile"));
-            paths.InitializeConfig();
+        var paths = new AppPaths(At("install"), At("profile"));
+        using (File.Open(At("profile/config.json"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             paths.Initialize();
-            Assert.Equal("new", File.ReadAllText(At("profile/Config/config.json")));
-            Assert.Equal("old", File.ReadAllText(At("profile/Config/config.json.bak")));
-            Assert.True(File.Exists(At("profile/Config/Accounts/AccountBackups/user/data")));
-            Assert.True(File.Exists(At(install + "/Data/GameCovers/game/icon")));
-            Assert.True(File.Exists(At(install + "/Data/Cache/Notices/game/launcher-notice.json")));
-            Assert.True(File.Exists(At(install + "/Data/Backgrounds/bg.png")));
-            Assert.True(File.Exists(At(install + "/Data/ToolIcons/tool.ico")));
-            Assert.True(File.Exists(At(install + "/Data/logs/SkylandSign.log")));
-            Assert.Equal(install == "first", File.Exists(At("profile/Config/playtime.json")));
-            File.Delete(At("profile/Config/playtime.json"));
-        }
-        Assert.True(File.Exists(At("profile/playtime.json")));
-        var beta = new AppPaths(At("beta"), At("beta-profile"));
-        beta.InitializeConfig();
-        Assert.False(File.Exists(At("beta-profile/Config/config.json")));
+        Assert.False(Directory.Exists(At("profile/Config")));
+        Assert.False(Directory.Exists(At("install/Data/GameCovers")));
+        Assert.Equal("old", File.ReadAllText(At("profile/config.json")));
+        Assert.Equal("old", File.ReadAllText(At("profile/playtime.json")));
+        Assert.Equal("old", File.ReadAllText(At("profile/AccountBackups/user/data")));
     }
 
     [Fact]
@@ -154,14 +200,16 @@ public sealed class AppPathsTests : IDisposable
         var paths = Layout();
         Write("Data/.migration-v1");
         Write("Data/load/EndSteam/steam_appid.txt");
-        var steam = ServerPayloadUpdater.GetProfile("SteamEndfield");
-        Assert.Equal(At("Data/load/EndSteam"), paths.ResolveSwitchPayload(steam));
-        Write("current/Resources/PayloadDefaults/EndSteam/steam_appid.txt", "new");
-        Write("current/Resources/PayloadDefaults/EndGlobal/gfsdk.dll");
+        Write("Data/load/EndSteam/obsolete.dll");
+        Write("Data/load/EndGlobal/gfsdk.dll", "online");
+        Write("current/EndSteam/steam_appid.txt", "new");
+        Write("current/EndSteam/steam_api64.dll");
         paths.Initialize();
-        Assert.Equal(At("current/Resources/PayloadDefaults/EndSteam"), paths.ResolveSwitchPayload(steam));
-        Assert.Equal(At("Data/load/EndGlobal"), paths.ResolveSwitchPayload(
-            ServerPayloadUpdater.GetProfile("GlobalEndfield")));
+        Assert.Equal("new", File.ReadAllText(At("Data/load/EndSteam/steam_appid.txt")));
+        Assert.False(File.Exists(At("Data/load/EndSteam/obsolete.dll")));
+        Assert.False(Directory.Exists(At("current/EndSteam")));
+        paths.Initialize();
+        Assert.Equal("online", File.ReadAllText(At("Data/load/EndGlobal/gfsdk.dll")));
         Assert.DoesNotContain(ServerPayloadUpdater.Profiles, p => p.IconName == "SteamEndfield");
     }
 
@@ -178,6 +226,33 @@ public sealed class AppPathsTests : IDisposable
             """);
         Assert.True(UpdateHelper.TryFindBeta(doc.RootElement, out var match));
         Assert.Equal("v0.3.7-beta.1", match.GetProperty("tag_name").GetString());
+    }
+
+    [Theory]
+    [InlineData("app-full.nupkg", 123, true)]
+    [InlineData("app-full.nupkg", 122, false)]
+    [InlineData("missing.nupkg", 123, false)]
+    [InlineData("Setup.exe", 123, false)]
+    [InlineData("empty.nupkg", 0, false)]
+    public void ManagedUpdatesRequireTheIndexedPackage(string name, long size, bool expected)
+    {
+        using var assets = System.Text.Json.JsonDocument.Parse("""
+            [{"name":"Setup.exe","size":123},{"name":"app-full.nupkg","size":123},{"name":"empty.nupkg","size":0}]
+            """);
+        Assert.Equal(expected, UpdateHelper.HasPackage(assets.RootElement, name, size));
+    }
+
+    [Fact]
+    public void IncompleteSteamReleaseKeepsWorkingFiles()
+    {
+        var paths = Layout();
+        Write("Data/load/EndSteam/steam_appid.txt");
+        Write("current/EndSteam/steam_appid.txt", "new");
+        Assert.Throws<IOException>(paths.Initialize);
+        Assert.Equal("old", File.ReadAllText(At("Data/load/EndSteam/steam_appid.txt")));
+        Write("current/EndSteam/steam_api64.dll");
+        paths.Initialize();
+        Assert.Equal("new", File.ReadAllText(At("Data/load/EndSteam/steam_appid.txt")));
     }
 
     public void Dispose() => Directory.Delete(root, true);

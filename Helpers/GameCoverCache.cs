@@ -62,7 +62,7 @@ namespace XelLauncher.Helpers
         }
 
         public static string GetCustomBackgroundPath(string iconName) =>
-            Path.Combine(AppPaths.Current.BackgroundDir, SanitizeFileName(iconName) + ".png");
+            Path.Combine(ConfigHelper.ConfigDir, "CustomBackgrounds", SanitizeFileName(iconName) + ".png");
 
         public static string GetCustomVideoPath(string iconName) =>
             Path.ChangeExtension(GetCustomBackgroundPath(iconName), ".mp4");
@@ -130,7 +130,7 @@ namespace XelLauncher.Helpers
 
             try
             {
-                var dir = GetNoticeDir(iconName);
+                var dir = GetGameCoverDir(iconName);
                 Directory.CreateDirectory(dir);
 
                 var dto = new LauncherNoticeCacheDto
@@ -152,7 +152,7 @@ namespace XelLauncher.Helpers
         {
             if (string.IsNullOrWhiteSpace(imageUrl)) return null;
 
-            var dir = GetNoticeDir(iconName);
+            var dir = GetGameCoverDir(iconName);
             if (!Directory.Exists(dir)) return null;
 
             var baseTarget = Path.Combine(dir, $"notice-banner-{HashUrl(imageUrl)}");
@@ -164,7 +164,7 @@ namespace XelLauncher.Helpers
         {
             if (string.IsNullOrWhiteSpace(imageUrl)) return null;
 
-            var dir = GetNoticeDir(iconName);
+            var dir = GetGameCoverDir(iconName);
             if (!Directory.Exists(dir)) return null;
 
             var baseTarget = Path.Combine(dir, $"notice-banner-{HashUrl(imageUrl)}");
@@ -394,7 +394,7 @@ namespace XelLauncher.Helpers
         {
             if (string.IsNullOrWhiteSpace(imageUrl)) return null;
 
-            var dir = GetNoticeDir(iconName);
+            var dir = GetGameCoverDir(iconName);
             Directory.CreateDirectory(dir);
 
             var urlExtension = GetImageExtension(imageUrl);
@@ -479,7 +479,7 @@ namespace XelLauncher.Helpers
         {
             try
             {
-                var dir = GetNoticeDir(iconName);
+                var dir = GetGameCoverDir(iconName);
                 if (!Directory.Exists(dir)) return;
 
                 var keepHashes = new HashSet<string>(
@@ -629,14 +629,11 @@ namespace XelLauncher.Helpers
             finally { File.Delete(temp); }
         }
 
-        private static string GetNoticeDir(string iconName) =>
-            Path.Combine(AppPaths.Current.NoticeCacheDir, SanitizeFileName(iconName));
-
         private static string GetGameCoverDir(string iconName)
         {
-            // Covers and the daily refresh stamp are channel-specific.
+            // Covers, notices, and the daily refresh stamp are channel-specific.
             // Sharing this directory lets one channel suppress another channel's refresh.
-            return Path.Combine(AppPaths.Current.CoverDir, SanitizeFileName(iconName));
+            return Path.Combine(ConfigHelper.ConfigDir, "GameCovers", SanitizeFileName(iconName));
         }
 
         internal static string LauncherArchiveRoot => AppPaths.Current.ImageDir;
@@ -967,7 +964,7 @@ namespace XelLauncher.Helpers
 
         private static string GetNoticeContentPath(string iconName)
         {
-            return Path.Combine(GetNoticeDir(iconName), NoticeContentFileName);
+            return Path.Combine(GetGameCoverDir(iconName), NoticeContentFileName);
         }
 
         private static string GetCoverRefreshStampPath(string dir)
