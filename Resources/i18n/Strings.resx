@@ -2911,8 +2911,10 @@
   <data name="App.Browser.OpenFailed" xml:space="preserve">
     <value>无法打开系统默认浏览器，请检查 Windows 默认应用设置。</value>
   </data>
+  <data name="App.Setting.DynamicBackground" xml:space="preserve"><value>启动动态背景</value></data>
+  <data name="App.Setting.DynamicBackgroundHint" xml:space="preserve"><value>开启后展示动态背景，若设备出现卡顿可关闭。</value></data>
   <data name="App.Setting.HideGameNotices" xml:space="preserve"><value>隐藏游戏公告</value></data>
-  <data name="App.Setting.HideThemeButton" xml:space="preserve"><value>隐藏顶部主题切换胶囊</value></data>
+  <data name="App.Setting.HideThemeButton" xml:space="preserve"><value>隐藏深/浅色切换按钮</value></data>
   <data name="App.Setting.HideLanguageButton" xml:space="preserve"><value>隐藏语言选项</value></data>
   <data name="App.Setting.HideMoreButton" xml:space="preserve"><value>隐藏更多菜单（含关于软件）</value></data>
   <data name="App.Setting.ShowGameData" xml:space="preserve"><value>显示游戏数据面板</value></data>

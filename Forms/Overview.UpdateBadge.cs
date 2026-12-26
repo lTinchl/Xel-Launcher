@@ -150,6 +150,7 @@ namespace XelLauncher.Forms
             _currentGamePage?.ApplyNoticeVisibility(cfg.HideGameNotices);
             _currentGamePage?.ApplyToolSidebarVisibility(setting.HideToolSidebar);
             _currentGamePage?.ApplyGameDataVisibility(setting.ShowGameData);
+            _currentGamePage?.ApplyDynamicBackground(cfg.DynamicBackground);
             Setting.ApplyStartWithWindows(setting.StartWithWindows);
             LoadUpdateBadgeFromCache();
             RebuildGameButtons();

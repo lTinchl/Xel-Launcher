@@ -15,6 +15,17 @@ public partial class GamePage
     private string _videoUrl;
     private string _customVideoPath;
     private bool _preferVideo;
+    private bool _dynamicBackgroundEnabled;
+
+    internal void ApplyDynamicBackground(bool enabled)
+    {
+        if (IsDisposed || _dynamicBackgroundEnabled == enabled) return;
+        _dynamicBackgroundEnabled = enabled;
+        if (!enabled) StopVideo();
+        _preferVideo = enabled;
+        SetVideoUrl(_videoUrl);
+    }
+
     private MediaSwitch _mediaSwitch;
     private CancellationTokenSource _videoRequest;
     private Media.MediaPlayer _player;
@@ -128,7 +139,8 @@ public partial class GamePage
             url = null;
         if (_customVideoPath == null && (url != _videoUrl || HasCustomBackground)) StopVideo();
         _videoUrl = url;
-        _mediaSwitch.Visible = _customVideoPath != null || (url != null && !HasCustomBackground);
+        _mediaSwitch.Visible = _dynamicBackgroundEnabled &&
+            (_customVideoPath != null || (url != null && !HasCustomBackground));
         _mediaSwitch.Invalidate();
         TryPlayPreferredVideo();
     }

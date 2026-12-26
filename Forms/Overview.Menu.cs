@@ -34,6 +34,7 @@ namespace XelLauncher.Forms
             ApplyHeaderVisibility(cfg);
             _currentGamePage?.ApplyNoticeVisibility(cfg.HideGameNotices);
             _currentGamePage?.ApplyToolSidebarVisibility(setting.HideToolSidebar);
+            _currentGamePage?.ApplyDynamicBackground(cfg.DynamicBackground);
             _currentGamePage?.ApplyGameDataVisibility(setting.ShowGameData);
             Setting.ApplyStartWithWindows(setting.StartWithWindows);
             LoadUpdateBadgeFromCache();

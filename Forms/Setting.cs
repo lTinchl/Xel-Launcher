@@ -67,10 +67,36 @@ namespace XelLauncher
         private Rectangle _tabUnderlineTarget;
         private bool _tabUnderlineInitialized;
         private const int PersonalizationTab = 3;
-        private const int ToolSidebarRow = 13;
         private const int ArchiveRow = 11;
-        private const int GameDataRow = 12;
+        private const int GameDataRow = ArchiveRow + 1;
+        private const int DynamicBackgroundRow = GameDataRow + 1;
+        private const int ToolSidebarRow = DynamicBackgroundRow + 1;
         private const int LastPersonalizationRow = ToolSidebarRow + 4;
+        private readonly AntdUI.Switch _dynamicBackground = new();
+        private readonly Panel _backgroundText = new() { Dock = DockStyle.Fill };
+        private readonly AntdUI.Label _backgroundTitle = new() { Dock = DockStyle.Left, TextAlign = ContentAlignment.MiddleLeft, LocalizationText = "App.Setting.DynamicBackground" };
+        private readonly Font _helpFont = new("Microsoft YaHei UI", 9F);
+        private readonly AntdUI.TooltipComponent _helpTips = new()
+        {
+            Delay = 250, Radius = 5, ArrowAlign = AntdUI.TAlign.RB
+        };
+        private readonly AntdUI.Button _backgroundHint = CreateHelpButton();
+        private readonly AntdUI.Button _dualLaunchHint = CreateHelpButton();
+
+        private static AntdUI.Button CreateHelpButton() => new()
+        {
+            IconSvg = "QuestionCircleFilled",
+            IconSize = new Size(12, 12),
+            Ghost = true,
+            BackHover = Color.Transparent,
+            BackActive = Color.Transparent,
+            BorderWidth = 0,
+            WaveSize = 0,
+            TabStop = false,
+            Dock = DockStyle.Left,
+            Cursor = Cursors.Help,
+            Padding = Padding.Empty
+        };
         private readonly AntdUI.Switch _hideGameNotices = new();
         private readonly AntdUI.Switch _hideThemeButton = new();
         private readonly AntdUI.Switch _hideLanguageButton = new();
@@ -82,6 +108,7 @@ namespace XelLauncher
             cfg.HideThemeButton = _hideThemeButton.Checked;
             cfg.HideLanguageButton = _hideLanguageButton.Checked;
             cfg.HideMoreButton = _hideMoreButton.Checked;
+            cfg.DynamicBackground = _dynamicBackground.Checked;
         }
         private readonly AntdUI.Button _btnPersonalization = new();
         private int _selectedTab;
@@ -151,12 +178,7 @@ namespace XelLauncher
             TextAlign = ContentAlignment.MiddleLeft,
             LocalizationText = "App.Setting.AllowDualLaunch"
         };
-        private readonly AntdUI.Label _dualLaunchDescription = new()
-        {
-            Name = "labelDualLaunchDescription", Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleLeft,
-            LocalizationText = "App.Setting.DualLaunchDescription"
-        };
+
         private readonly AntdUI.Switch _dualLaunchSwitch = new()
         {
             Name = "switchAllowDualLaunch", Anchor = AnchorStyles.None
@@ -175,17 +197,32 @@ namespace XelLauncher
             _download = (_form as Forms.Overview)?.LauncherDownload ?? new LauncherDownload();
             form = _form;
             InitializeComponent();
-            _dualLaunchText.Controls.Add(_dualLaunchDescription);
+            _helpTips.Font = _helpFont;
+            Disposed += (_, _) =>
+            {
+                _helpTips.Dispose();
+                _helpFont.Dispose();
+            };
+            _dualLaunchLabel.Dock = DockStyle.Left;
+            _dualLaunchText.Controls.Add(_dualLaunchHint);
             _dualLaunchText.Controls.Add(_dualLaunchLabel);
             tableSoftware.Controls.Add(_dualLaunchText, 0, 10);
             tableSoftware.Controls.Add(_dualLaunchSwitch, 1, 10);
             _dualLaunchText.Paint += PaintDualLaunchConnector;
             AddArchiveLauncherImagesOption();
             AddGameDataOption();
+            tableSoftware.SetRow(label12, ToolSidebarRow);
+            tableSoftware.SetRow(switch12, ToolSidebarRow);
+            _backgroundText.Controls.Add(_backgroundHint);
+            _backgroundText.Controls.Add(_backgroundTitle);
+            tableSoftware.Controls.Add(_backgroundText, 0, DynamicBackgroundRow);
+            _dynamicBackground.Anchor = AnchorStyles.None;
+            tableSoftware.Controls.Add(_dynamicBackground, 1, DynamicBackgroundRow);
             AddVisibilityOption(ToolSidebarRow + 1, nameof(AppConfig.HideGameNotices), _hideGameNotices);
             AddVisibilityOption(ToolSidebarRow + 2, nameof(AppConfig.HideThemeButton), _hideThemeButton);
             AddVisibilityOption(ToolSidebarRow + 3, nameof(AppConfig.HideLanguageButton), _hideLanguageButton);
             AddVisibilityOption(ToolSidebarRow + 4, nameof(AppConfig.HideMoreButton), _hideMoreButton);
+
             Size = DSize(600, 560);
             MinimumSize = Size;
             HideInternalUiOptions();
@@ -230,6 +267,7 @@ namespace XelLauncher
             _hideLanguageButton.Checked = cfg.HideLanguageButton;
             _hideMoreButton.Checked = cfg.HideMoreButton;
             switch12.Checked = HideToolSidebar = cfg.HideToolSidebar;
+            _dynamicBackground.Checked = cfg.DynamicBackground;
             _showGameDataSwitch.Checked = ShowGameData = cfg.ShowGameData;
             CheckGameUpdates = cfg.CheckGameUpdates;
             UpdateDownloadSource = UpdateHelper.NormalizeDownloadSource(cfg.UpdateDownloadSource);
@@ -278,7 +316,7 @@ namespace XelLauncher
 
         private void UpdateDualLaunchVisibility()
         {
-            _dualLaunchText.Enabled = _dualLaunchSwitch.Enabled = UseHardLink;
+            _dualLaunchSwitch.Enabled = UseHardLink;
             var dark = AntdUI.Config.IsDark;
             _dualLaunchSwitch.Fill = UseHardLink ? null :
                 (dark ? Color.FromArgb(82, 87, 94) : Color.FromArgb(190, 194, 200));
@@ -286,7 +324,7 @@ namespace XelLauncher
                 (dark ? Color.FromArgb(136, 141, 148) : Color.FromArgb(235, 237, 240));
             var muted = dark ? Color.FromArgb(119, 126, 136) : Color.FromArgb(155, 160, 168);
             _dualLaunchLabel.ForeColor = UseHardLink ? label11.ForeColor : muted;
-            _dualLaunchDescription.ForeColor = UseHardLink
+            _dualLaunchHint.ForeColor = UseHardLink
                 ? (dark ? AppTheme.DarkForegroundSecondary : Color.FromArgb(112, 118, 128))
                 : muted;
             _dualLaunchSwitch.Invalidate();
@@ -514,9 +552,11 @@ namespace XelLauncher
             _dualLaunchText.BackColor = cardBack;
             _dualLaunchLabel.Font = label11.Font;
             _dualLaunchLabel.ForeColor = normalText;
-            _dualLaunchDescription.Font = new Font(label11.Font.FontFamily,
-                label11.Font.SizeInPoints - 2F * 72F / 96F, FontStyle.Regular, GraphicsUnit.Point);
-            _dualLaunchDescription.ForeColor = subtleText;
+            _dualLaunchHint.ForeColor = subtleText;
+            _backgroundTitle.Font = label11.Font;
+            _backgroundTitle.ForeColor = normalText;
+            _backgroundText.BackColor = cardBack;
+            _backgroundHint.ForeColor = subtleText;
 
             panelLog.Padding = Padding.Empty;
             _logCard = WrapTextBox(panelLog, txtLog, cardBack, border);
@@ -1387,7 +1427,11 @@ namespace XelLauncher
             label9.Text = L("App.Setting.HideToTrayOnLaunch");
             label11.Text = L("App.Setting.UseHardLink");
             _dualLaunchLabel.Text = L("App.Setting.AllowDualLaunch");
-            _dualLaunchDescription.Text = L("App.Setting.DualLaunchDescription");
+            _backgroundTitle.Text = L("App.Setting.DynamicBackground");
+            _backgroundHint.AccessibleName = L("App.Setting.DynamicBackgroundHint");
+            _dualLaunchHint.AccessibleName = L("App.Setting.DualLaunchDescription");
+            _helpTips.SetTip(_backgroundHint, _backgroundHint.AccessibleName);
+            _helpTips.SetTip(_dualLaunchHint, _dualLaunchHint.AccessibleName);
 
             label12.Text = L("App.Setting.HideToolSidebar");
 
@@ -1433,9 +1477,9 @@ namespace XelLauncher
                 switchHeight + switch11.Margin.Vertical);
             _dualLaunchText.Margin = new Padding(label11.Margin.Left, D(3), label11.Margin.Right, D(3));
             _dualLaunchText.Padding = new Padding(D(2) + D(2) + D(14), 0, 0, 0);
-            _dualLaunchLabel.Height = _dualLaunchLabel.Font.Height;
-            tableSoftware.RowStyles[10].Height = _dualLaunchLabel.Height +
-                _dualLaunchDescription.Font.Height + _dualLaunchText.Margin.Vertical;
+            _dualLaunchLabel.Width = TextRenderer.MeasureText(_dualLaunchLabel.Text, _dualLaunchLabel.Font).Width;
+            _backgroundTitle.Width = TextRenderer.MeasureText(_backgroundTitle.Text, _backgroundTitle.Font).Width;
+            _dualLaunchHint.Width = _backgroundHint.Width = D(18);
             var height = 0;
             for (int i = firstVisibleRow; i <= LastPersonalizationRow; i++)
             {

@@ -2911,6 +2911,8 @@
   <data name="App.Browser.OpenFailed" xml:space="preserve">
     <value>Unable to open the default browser. Check the default apps settings in Windows.</value>
   </data>
+  <data name="App.Setting.DynamicBackground" xml:space="preserve"><value>Enable animated backgrounds</value></data>
+  <data name="App.Setting.DynamicBackgroundHint" xml:space="preserve"><value>Turn this off if playback causes stuttering.</value></data>
   <data name="App.Setting.HideGameNotices" xml:space="preserve"><value>Hide game announcements</value></data>
   <data name="App.Setting.HideThemeButton" xml:space="preserve"><value>Hide theme switch</value></data>
   <data name="App.Setting.HideLanguageButton" xml:space="preserve"><value>Hide language menu</value></data>

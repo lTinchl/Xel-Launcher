@@ -116,6 +116,7 @@ namespace XelLauncher.Models
         public string Language { get; set; } = "";                          // 用户选择的语言 (zh-CN / en-US)
         public bool CheckGameUpdates { get; set; } = false;                // 检查游戏更新
         public bool ArchiveLauncherImages { get; set; } = false;           // 保存 API 新启动器图片
+        public bool DynamicBackground { get; set; } = true;
         public bool HideGameNotices { get; set; }
         public bool HideThemeButton { get; set; }
         public bool HideLanguageButton { get; set; }

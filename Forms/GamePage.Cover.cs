@@ -76,10 +76,11 @@ namespace XelLauncher.Forms
             _subBtns.Add(CreateAddCustomToolButton());
 
             Controls.Add(pb);
-            BuildMediaSwitch();
             BuildGameInfoBadge();
             _coverPictureBox.Controls.Add(panelLaunch);
             var preferences = ConfigHelper.Load();
+            _dynamicBackgroundEnabled = preferences.DynamicBackground;
+            BuildMediaSwitch();
             _hideGameNotices = preferences.HideGameNotices;
             BuildToolSidebar(preferences.HideToolSidebar);
             _noticePanel = new NoticeCarouselPanel(CreateFallbackBanners(img), CreateFallbackNotices())
